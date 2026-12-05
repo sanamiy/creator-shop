@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "influencer-profile",
+  "name": "creator-shop",
   "main": "src/index.tsx",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -10,13 +10,13 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "influencer-profile",
+      "database_name": "creator-shop",
       // `npx wrangler d1 create influencer-profile` で表示されたIDに置き換える
       "database_id": "REPLACE_WITH_D1_DATABASE_ID",
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "influencer-profile-images" }],
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "creator-shop-images" }],
   "vars": {
     "APP_URL": "http://localhost:8787",
     "INSTAGRAM_API_VERSION": "v24.0",

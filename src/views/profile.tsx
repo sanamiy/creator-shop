@@ -9,7 +9,7 @@ const PROVIDER_LABEL: Record<string, string> = { rakuten: "楽天市場で見る
 export function ProfilePage({ influencer, posts }: { influencer: ProfileInfluencer; posts: ProfilePost[] }) {
   const name = influencer.display_name ?? influencer.handle;
   return (
-    <Layout title={`${name} の紹介アイテム`} description={influencer.bio ?? undefined}>
+    <Layout title={`${name} の紹介アイテム｜クリエーターショップ`} description={influencer.bio ?? undefined}>
       <header class="center">
         {influencer.avatar_url && <img src={influencer.avatar_url} alt="" class="avatar" />}
         <h1 style="font-size:20px;margin:8px 0 0">{name}</h1>

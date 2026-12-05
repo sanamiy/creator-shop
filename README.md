@@ -1,4 +1,4 @@
-# influencer-profile
+# クリエーターショップ（creator-shop）
 
 Instagramに投稿すると、キャプションの一言目から紹介商品を特定し、アフィリエイトリンク付きでインフルエンサーのプロフィールページに自動掲載するサービスです。
 
@@ -21,8 +21,8 @@ Cloudflare Workers（Hono）/ D1（データベース）/ R2（投稿画像）/ 
 
 1. `npm install`
 2. `npx wrangler login`（Cloudflareアカウントでログイン）
-3. `npx wrangler d1 create influencer-profile` を実行し、表示された `database_id` を `wrangler.jsonc` に書く
-4. `npx wrangler r2 bucket create influencer-profile-images`
+3. `npx wrangler d1 create creator-shop` を実行し、表示された `database_id` を `wrangler.jsonc` に書く
+4. `npx wrangler r2 bucket create creator-shop-images`
 5. `npm run db:migrate:remote`（ローカル開発は `npm run db:migrate:local`）
 6. シークレットを登録: `npx wrangler secret put INSTAGRAM_APP_ID` など（一覧は `wrangler.jsonc` の末尾。ローカルは `.dev.vars.example` を `.dev.vars` にコピー）
 7. `wrangler.jsonc` の `APP_URL` を本番URLにして `npm run deploy`

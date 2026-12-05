@@ -133,9 +133,9 @@ export function AdminPage(props: {
 
 export function HomePage() {
   return (
-    <Layout title="インフルエンサー・プロフィールページ">
+    <Layout title="クリエーターショップ">
       <div class="center" style="padding-top:20vh">
-        <h1 style="font-size:24px">インフルエンサー・プロフィールページ</h1>
+        <h1 style="font-size:24px">クリエーターショップ</h1>
         <p class="muted" style="font-size:14px">
           Instagramに投稿するだけで、紹介した商品の購入リンク付きプロフィールページが自動で更新されます。
         </p>
