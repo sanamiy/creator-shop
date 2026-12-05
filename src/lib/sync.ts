@@ -3,7 +3,7 @@ import { extractFirstSentence, extractHashtags, extractMentions } from "./captio
 import { newId, nowIso, type Bindings } from "./env";
 import { chooseCandidate, extractProduct, toQuery } from "./identify";
 import { notifyInfluencer } from "./webpush";
-import { getProfile, listRecentMedia, refreshToken, type IgMedia } from "./instagram";
+import { getProfile, listRecentMedia, listRecentThumbnails, refreshToken, thumbnailOf, type IgMedia } from "./instagram";
 
 const CANDIDATES_PER_PROVIDER = 5;
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -55,6 +55,9 @@ export async function syncInfluencer(env: Bindings, influencerId: string): Promi
       await processPost(env, postId).catch((e) => markError(env, postId, e));
     }
   }
+  // サムネイルのURLは期限付きなので、直近の投稿の分を取り直す（画像そのものは保存しない）
+  await refreshThumbnails(env, account.access_token, account.ig_user_id).catch((e) => console.error("thumbnails", e));
+
   // 以前エラーになった投稿も再処理する
   const { results: retry } = await env.DB.prepare(
     "SELECT id FROM posts WHERE influencer_id = ?1 AND status IN ('pending', 'error') LIMIT 10",
@@ -70,18 +73,26 @@ export async function syncInfluencer(env: Bindings, influencerId: string): Promi
   return media.length;
 }
 
+async function refreshThumbnails(env: Bindings, accessToken: string, igUserId: string) {
+  const thumbs = await listRecentThumbnails(env, accessToken, igUserId);
+  if (!thumbs.length) return;
+  await env.DB.batch(
+    thumbs.map((t) => env.DB.prepare("UPDATE posts SET thumbnail_url = ?1 WHERE ig_media_id = ?2").bind(t.thumbnail, t.id)),
+  );
+}
+
 async function markError(env: Bindings, postId: string, e: unknown) {
   await env.DB.prepare("UPDATE posts SET status = 'error', error = ?1, updated_at = ?2 WHERE id = ?3")
     .bind(errMsg(e), nowIso(), postId)
     .run();
 }
 
-/** 投稿のキャプションとリンクだけを保存する（画像・動画はダウンロードしない） */
+/** 投稿のキャプションとリンク、サムネイルのURLだけを保存する（画像・動画はダウンロードしない） */
 async function importMedia(env: Bindings, influencerId: string, m: IgMedia): Promise<string | null> {
   const id = newId();
   const r = await env.DB.prepare(
-    `INSERT INTO posts (id, influencer_id, ig_media_id, media_type, caption, first_sentence, permalink, posted_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(ig_media_id) DO NOTHING`,
+    `INSERT INTO posts (id, influencer_id, ig_media_id, media_type, caption, first_sentence, permalink, posted_at, thumbnail_url)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT(ig_media_id) DO NOTHING`,
   )
     .bind(
       id,
@@ -92,6 +103,7 @@ async function importMedia(env: Bindings, influencerId: string, m: IgMedia): Pro
       extractFirstSentence(m.caption),
       m.permalink,
       new Date(m.timestamp).toISOString(),
+      thumbnailOf(m),
     )
     .run();
   return r.meta.changes > 0 ? id : null;

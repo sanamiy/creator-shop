@@ -3,7 +3,14 @@ import { Layout } from "./layout";
 
 export type ProfileInfluencer = { handle: string; display_name: string | null; bio: string | null; avatar_url: string | null; theme: string; ig_username: string | null };
 export type ProfileProduct = { id: string; provider: string; title: string; price: number | null; image_url: string | null; affiliate_url: string };
-export type ProfilePost = { id: string; first_sentence: string | null; permalink: string | null; posted_at: string; products: ProfileProduct[] };
+export type ProfilePost = {
+  id: string;
+  first_sentence: string | null;
+  permalink: string | null;
+  posted_at: string;
+  thumbnail_url?: string | null;
+  products: ProfileProduct[];
+};
 
 const yen = (n: number | null) => (n == null ? "" : `¥${n.toLocaleString("ja-JP")}`);
 const dateJa = (iso: string) => new Date(iso).toLocaleDateString("ja-JP", { month: "long", day: "numeric", timeZone: "Asia/Tokyo" });
@@ -55,7 +62,7 @@ function ProductLink(props: { p: ProfileProduct }) {
   );
 }
 
-/** 8. 公開プロフィール（投稿はリンクカードのみ。画像・動画は保存も表示もしない） */
+/** 8. 公開プロフィール（投稿はリンクカード。サムネイルはInstagramのURLを参照するだけで、画像・動画は保存しない） */
 export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string }) {
   const inf = props.influencer;
   const name = inf.display_name || inf.handle;
@@ -103,11 +110,7 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
               {post.products.map((p) => (
                 <ProductLink p={p} />
               ))}
-              {post.permalink && (
-                <a class="t13 sub" href={post.permalink} target="_blank" rel="noopener" style="font-weight:500">
-                  Instagramで投稿を見る
-                </a>
-              )}
+              {post.permalink && <PostCard permalink={post.permalink} thumbnail={post.thumbnail_url ?? null} />}
             </article>
           ))}
         </div>
@@ -147,5 +150,33 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
         }}
       />
     </Layout>
+  );
+}
+
+/** Instagramの投稿へのリンクカード。サムネイルはInstagramのURLをそのまま参照する（保存しない） */
+function PostCard({ permalink, thumbnail }: { permalink: string; thumbnail: string | null }) {
+  return (
+    <a
+      class="post-card"
+      href={permalink}
+      target="_blank"
+      rel="noopener"
+      style="display:block;border:1px solid var(--line);border-radius:14px;overflow:hidden;color:inherit;text-decoration:none"
+    >
+      {thumbnail && (
+        <img
+          src={thumbnail}
+          alt=""
+          loading="lazy"
+          referrerpolicy="no-referrer"
+          onerror="this.remove()"
+          style="display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--ph)"
+        />
+      )}
+      <div class="stack" style="gap:2px;padding:12px 14px">
+        <span class="t13 sub">instagram.com</span>
+        <span style="font-size:15px;font-weight:600">Instagramで投稿を見る</span>
+      </div>
+    </a>
   );
 }

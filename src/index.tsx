@@ -387,10 +387,10 @@ app.get("/:handle", async (c) => {
 
   const { results: posts } = await db
     .prepare(
-      "SELECT id, first_sentence, permalink, posted_at FROM posts WHERE influencer_id = ?1 AND status = 'published' ORDER BY posted_at DESC LIMIT 60",
+      "SELECT id, first_sentence, permalink, posted_at, thumbnail_url FROM posts WHERE influencer_id = ?1 AND status = 'published' ORDER BY posted_at DESC LIMIT 60",
     )
     .bind(influencer.id)
-    .all<{ id: string; first_sentence: string | null; permalink: string | null; posted_at: string }>();
+    .all<{ id: string; first_sentence: string | null; permalink: string | null; posted_at: string; thumbnail_url: string | null }>();
   const { results: products } = await db
     .prepare(
       `SELECT pp.post_id, pp.id, pp.provider, pp.title, pp.price, pp.image_url, pp.affiliate_url

@@ -44,7 +44,8 @@ describe("ログイン", () => {
   });
 
   it("改ざんしたセッションは通らない", async () => {
-    const cookie = (await sessionCookie(t.env, "inf1")).replace(/.$/, (ch) => (ch === "A" ? "B" : "A"));
+    // 末尾の1文字はbase64の余りビットで、書き換えても同じバイト列になることがあるので、少し手前を書き換える
+    const cookie = (await sessionCookie(t.env, "inf1")).replace(/.(?=.{4}$)/, (ch) => (ch === "A" ? "B" : "A"));
     const res = await t.req("/admin", { headers: { cookie } });
     expect(res.status).toBe(303);
   });
@@ -113,6 +114,13 @@ describe("公開ページ", () => {
     expect(html).toContain("広告（アフィリエイトリンク）");
     expect(html).toMatch(/<a href="https:\/\/hb\.afl\.rakuten\.co\.jp\/a"[^>]*rel="sponsored noopener"/);
     expect(html).not.toContain("まだ確認していない投稿");
+  });
+
+  it("投稿はサムネイル付きのリンクカードで出し、画像はInstagramのURLを参照する", async () => {
+    t.raw.prepare("UPDATE posts SET status='published', thumbnail_url='https://scontent.cdninstagram.com/p1.jpg' WHERE id='p1'").run();
+    const html = await (await t.req("/inf1_handle")).text();
+    expect(html).toMatch(/<a class="post-card" href="https:\/\/www\.instagram\.com\/p\/p1\/"/);
+    expect(html).toMatch(/<img src="https:\/\/scontent\.cdninstagram\.com\/p1\.jpg"[^>]*referrerpolicy="no-referrer"/);
   });
 
   it("存在しないハンドルは404", async () => {
