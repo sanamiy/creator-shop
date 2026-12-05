@@ -12,11 +12,8 @@ export type IgMedia = {
   id: string;
   caption?: string;
   media_type: "IMAGE" | "VIDEO" | "CAROUSEL_ALBUM";
-  media_url?: string;
-  thumbnail_url?: string;
   permalink: string;
   timestamp: string;
-  children?: { data: { media_type: string; media_url?: string; thumbnail_url?: string }[] };
 };
 
 export type IgProfile = {
@@ -101,7 +98,7 @@ export async function listRecentMedia(
   const u = new URL(`${GRAPH}/${env.INSTAGRAM_API_VERSION}/me/media`);
   u.searchParams.set(
     "fields",
-    "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{media_type,media_url,thumbnail_url}",
+    "id,caption,media_type,permalink,timestamp",
   );
   u.searchParams.set("limit", "25");
   u.searchParams.set("access_token", accessToken);
@@ -115,14 +112,4 @@ export async function listRecentMedia(
     next = r.paging?.next;
   }
   return out;
-}
-
-/** 一覧表示用の画像URL（動画はサムネイル、カルーセルは1枚目） */
-export function coverImageUrl(m: IgMedia): string | undefined {
-  if (m.media_type === "VIDEO") return m.thumbnail_url;
-  if (m.media_type === "CAROUSEL_ALBUM") {
-    const first = m.children?.data?.[0];
-    return first?.media_type === "VIDEO" ? first.thumbnail_url : (first?.media_url ?? m.media_url);
-  }
-  return m.media_url;
 }

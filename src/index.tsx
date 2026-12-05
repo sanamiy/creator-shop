@@ -4,20 +4,33 @@ import { newId, nowIso, type Bindings } from "./lib/env";
 import { authorizeUrl, exchangeCode, getProfile } from "./lib/instagram";
 import { clearSession, getSession, setSession } from "./lib/session";
 import { refreshExpiringTokens, syncAll, syncInfluencer } from "./lib/sync";
-import { AdminPage, HomePage, LoginPage, type ReviewPost } from "./views/admin";
-import { ProfilePage, type ProfileInfluencer, type ProfilePost, type ProfileProduct } from "./views/profile";
+import {
+  ContentPage,
+  EarningsPage,
+  GuidesPage,
+  HomePage,
+  PostReviewPage,
+  WebsitePage,
+  type ContentPost,
+  type Me,
+  type ReviewCandidate,
+  type ReviewItem,
+} from "./views/dashboard";
+import { ConnectPage } from "./views/onboarding";
+import { LandingPage, ProfilePage, type ProfileInfluencer, type ProfileProduct } from "./views/site";
+import type { Context } from "hono";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
 const PRO_TYPES = new Set(["BUSINESS", "MEDIA_CREATOR"]);
 // 公開URL /{handle} が既存のパスと衝突しないようにする
-const RESERVED = new Set(["admin", "auth", "img", "logout", "favicon.ico", "robots.txt"]);
+const RESERVED = new Set(["admin", "auth", "img", "logout", "api", "static", "favicon.ico", "robots.txt"]);
 const toHandle = (username: string) => {
   const h = username.toLowerCase();
   return RESERVED.has(h) ? `${h}-ig` : h;
 };
 
-app.get("/", (c) => c.html(<HomePage />));
+app.get("/", (c) => c.html(<LandingPage />));
 
 // ---- Instagram連携（ログイン） ----
 
@@ -30,7 +43,7 @@ app.get("/auth/instagram", (c) => {
 app.get("/auth/instagram/callback", async (c) => {
   const expected = getCookie(c, "ig_oauth_state");
   deleteCookie(c, "ig_oauth_state", { path: "/" });
-  const fail = (reason: string) => c.redirect(`/admin?error=${encodeURIComponent(reason)}`);
+  const fail = (reason: string) => c.redirect(`/admin/connect?error=${encodeURIComponent(reason)}`);
 
   if (c.req.query("error")) return fail("Instagramでの連携がキャンセルされました");
   const code = c.req.query("code");
@@ -68,7 +81,7 @@ app.get("/auth/instagram/callback", async (c) => {
   await setSession(c, influencerId);
   // 初回の取り込みは裏で走らせる（失敗しても次のCronで再試行される）
   c.executionCtx.waitUntil(syncInfluencer(c.env, influencerId).catch(() => {}));
-  return c.redirect("/admin?connected=1");
+  return c.redirect("/admin/connect");
 });
 
 app.post("/logout", (c) => {
@@ -78,116 +91,222 @@ app.post("/logout", (c) => {
 
 // ---- 管理画面 ----
 
+type C = Context<{ Bindings: Bindings }>;
+
+/** ログイン中のインフルエンサー。未ログインなら null */
+async function loadMe(c: C) {
+  const s = await getSession(c);
+  if (!s) return null;
+  const me = await c.env.DB.prepare("SELECT id, handle, display_name, avatar_url, bio, theme FROM influencers WHERE id = ?1")
+    .bind(s.influencerId)
+    .first<Me & { id: string; bio: string | null; theme: string }>();
+  if (!me) clearSession(c);
+  return me;
+}
+
+const toConnect = (c: C) => c.redirect("/admin/connect", 303);
+
+/** 商品画像（投稿の画像は保存しないので、選択中→候補1位の商品画像を使う） */
+const POST_IMAGE_SQL = `(SELECT image_url FROM post_products pp WHERE pp.post_id = posts.id AND pp.image_url IS NOT NULL ORDER BY pp.selected DESC, pp.rank LIMIT 1)`;
+
+async function counts(c: C, id: string) {
+  const r = await c.env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM posts WHERE influencer_id = ?1) AS posts,
+            (SELECT COUNT(*) FROM posts WHERE influencer_id = ?1 AND status = 'published') AS live,
+            (SELECT COUNT(*) FROM post_products pp JOIN posts p ON p.id = pp.post_id
+              WHERE p.influencer_id = ?1 AND p.status = 'published' AND pp.selected = 1) AS picks`,
+  )
+    .bind(id)
+    .first<{ posts: number; live: number; picks: number }>();
+  return r ?? { posts: 0, live: 0, picks: 0 };
+}
+
+function igAccount(c: C, id: string) {
+  return c.env.DB.prepare("SELECT username, last_synced_at, last_sync_error FROM instagram_accounts WHERE influencer_id = ?1")
+    .bind(id)
+    .first<{ username: string; last_synced_at: string | null; last_sync_error: string | null }>();
+}
+
+async function rakutenId(c: C, id: string) {
+  const row = await c.env.DB.prepare("SELECT credentials FROM affiliate_accounts WHERE influencer_id = ?1 AND provider = 'rakuten'")
+    .bind(id)
+    .first<{ credentials: string }>();
+  return row ? String(JSON.parse(row.credentials).affiliateId ?? "") : "";
+}
+
+app.get("/admin/connect", async (c) => {
+  const s = await getSession(c);
+  const ig = s ? await igAccount(c, s.influencerId) : null;
+  return c.html(<ConnectPage igUsername={ig?.username} error={c.req.query("error")} />);
+});
+
 app.get("/admin", async (c) => {
-  const session = await getSession(c);
-  if (!session) return c.html(<LoginPage error={c.req.query("error")} />);
-  const db = c.env.DB;
-  const id = session.influencerId;
-
-  const [influencer, account, aff, reviewRows, recent] = await Promise.all([
-    db.prepare("SELECT handle, display_name FROM influencers WHERE id = ?1").bind(id).first<{ handle: string; display_name: string | null }>(),
-    db
-      .prepare("SELECT username, last_synced_at, last_sync_error FROM instagram_accounts WHERE influencer_id = ?1")
-      .bind(id)
-      .first<{ username: string; last_synced_at: string | null; last_sync_error: string | null }>(),
-    db
-      .prepare("SELECT credentials FROM affiliate_accounts WHERE influencer_id = ?1 AND provider = 'rakuten'")
-      .bind(id)
-      .first<{ credentials: string }>(),
-    db
-      .prepare("SELECT id, first_sentence, image_key, error FROM posts WHERE influencer_id = ?1 AND status = 'needs_review' ORDER BY posted_at DESC")
-      .bind(id)
-      .all<Omit<ReviewPost, "candidates">>(),
-    db
-      .prepare("SELECT id, first_sentence, status, posted_at, confidence FROM posts WHERE influencer_id = ?1 ORDER BY posted_at DESC LIMIT 20")
-      .bind(id)
-      .all<{ id: string; first_sentence: string | null; status: string; posted_at: string; confidence: number | null }>(),
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  const [n, ig, aff, review] = await Promise.all([
+    counts(c, me.id),
+    igAccount(c, me.id),
+    rakutenId(c, me.id),
+    c.env.DB.prepare(
+      `SELECT id, first_sentence, ${POST_IMAGE_SQL} AS image_url,
+              (SELECT COUNT(*) FROM post_products pp WHERE pp.post_id = posts.id) AS candidates
+       FROM posts WHERE influencer_id = ?1 AND status = 'needs_review' ORDER BY posted_at DESC LIMIT 20`,
+    )
+      .bind(me.id)
+      .all<ReviewItem>(),
   ]);
-  if (!influencer) {
-    clearSession(c);
-    return c.html(<LoginPage />);
-  }
-
-  const review: ReviewPost[] = [];
-  for (const p of reviewRows.results) {
-    const { results } = await db
-      .prepare("SELECT id, title, price, image_url FROM post_products WHERE post_id = ?1 ORDER BY rank")
-      .bind(p.id)
-      .all<ReviewPost["candidates"][number]>();
-    review.push({ ...p, candidates: results });
-  }
-
   return c.html(
-    <AdminPage
-      connected={c.req.query("connected") === "1"}
-      influencer={influencer}
-      account={account}
-      rakutenAffiliateId={aff ? (JSON.parse(aff.credentials).affiliateId ?? "") : ""}
-      review={review}
-      recent={recent.results}
+    <HomePage
+      me={me}
+      counts={n}
+      review={review.results}
+      lastSyncedAt={ig?.last_synced_at ?? null}
+      syncError={ig?.last_sync_error ?? null}
+      hasAffiliateId={!!aff}
+      flash={c.req.query("synced") ? "Sync finished." : undefined}
     />,
   );
 });
 
 app.post("/admin/sync", async (c) => {
   const s = await getSession(c);
-  if (!s) return c.redirect("/admin", 303);
+  if (!s) return toConnect(c);
   await syncInfluencer(c.env, s.influencerId);
-  return c.redirect("/admin", 303);
+  return c.redirect("/admin?synced=1", 303);
 });
 
-app.post("/admin/affiliate", async (c) => {
-  const s = await getSession(c);
-  if (!s) return c.redirect("/admin", 303);
-  const affiliateId = String((await c.req.formData()).get("rakutenAffiliateId") ?? "").trim();
-  const stmts = [c.env.DB.prepare("DELETE FROM affiliate_accounts WHERE provider = 'rakuten' AND influencer_id = ?1").bind(s.influencerId)];
-  if (affiliateId) {
-    stmts.push(
-      c.env.DB.prepare(
-        "INSERT INTO affiliate_accounts (id, provider, owner_type, influencer_id, credentials) VALUES (?1, 'rakuten', 'influencer', ?2, ?3)",
-      ).bind(newId(), s.influencerId, JSON.stringify({ affiliateId })),
-    );
-  }
-  await c.env.DB.batch(stmts);
-  return c.redirect("/admin", 303);
+app.get("/admin/content", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  const platform = c.req.query("platform") ?? "all";
+  const status = c.req.query("status");
+  const [n, ig, posts] = await Promise.all([
+    counts(c, me.id),
+    igAccount(c, me.id),
+    c.env.DB.prepare(
+      `SELECT id, first_sentence, media_type, status, permalink, ${POST_IMAGE_SQL} AS image_url
+       FROM posts WHERE influencer_id = ?1 ${status === "review" ? "AND status = 'needs_review'" : ""}
+       ORDER BY posted_at DESC LIMIT 90`,
+    )
+      .bind(me.id)
+      .all<ContentPost>(),
+  ]);
+  return c.html(
+    <ContentPage
+      me={me}
+      igUsername={ig?.username ?? null}
+      posts={posts.results}
+      total={n.posts}
+      live={n.live}
+      lastSyncedAt={ig?.last_synced_at ?? null}
+      platform={platform}
+      status={status ?? "all"}
+    />,
+  );
 });
 
-/** 確認待ちの投稿: productId で候補を選んで公開 / action=publish_without_link / action=hide */
+app.get("/admin/posts/:id", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  const post = await c.env.DB.prepare(
+    "SELECT id, first_sentence, caption, permalink, status, confidence, error, posted_at FROM posts WHERE id = ?1 AND influencer_id = ?2",
+  )
+    .bind(c.req.param("id"), me.id)
+    .first<Parameters<typeof PostReviewPage>[0]["post"]>();
+  if (!post) return c.notFound();
+  const { results } = await c.env.DB.prepare(
+    "SELECT id, title, price, image_url, selected, provider FROM post_products WHERE post_id = ?1 ORDER BY rank",
+  )
+    .bind(post.id)
+    .all<ReviewCandidate>();
+  return c.html(<PostReviewPage post={post} candidates={results} />);
+});
+
+/** 投稿の確認: productId で商品を確定 / action=publish / publish_without_link / hide */
 app.post("/admin/posts/:id", async (c) => {
   const s = await getSession(c);
-  if (!s) return c.redirect("/admin", 303);
+  if (!s) return toConnect(c);
   const postId = c.req.param("id");
-  const owned = await c.env.DB.prepare("SELECT 1 FROM posts WHERE id = ?1 AND influencer_id = ?2").bind(postId, s.influencerId).first();
+  const db = c.env.DB;
+  const owned = await db.prepare("SELECT 1 FROM posts WHERE id = ?1 AND influencer_id = ?2").bind(postId, s.influencerId).first();
   if (!owned) return c.notFound();
 
   const form = await c.req.formData();
   const action = String(form.get("action") ?? "select");
   const productId = form.get("productId");
-  const stmts = [c.env.DB.prepare("UPDATE post_products SET selected = 0 WHERE post_id = ?1").bind(postId)];
+  const setStatus = (status: string) =>
+    db.prepare("UPDATE posts SET status = ?1, error = NULL, updated_at = ?2 WHERE id = ?3").bind(status, nowIso(), postId);
+
   if (action === "select" && typeof productId === "string") {
-    stmts.push(c.env.DB.prepare("UPDATE post_products SET selected = 1 WHERE post_id = ?1 AND id = ?2").bind(postId, productId));
+    await db.batch([
+      db.prepare("UPDATE post_products SET selected = 0 WHERE post_id = ?1").bind(postId),
+      db.prepare("UPDATE post_products SET selected = 1 WHERE post_id = ?1 AND id = ?2").bind(postId, productId),
+    ]);
+    return c.redirect(`/admin/posts/${postId}`, 303);
   }
-  stmts.push(
-    c.env.DB.prepare("UPDATE posts SET status = ?1, error = NULL, updated_at = ?2 WHERE id = ?3").bind(
-      action === "hide" ? "hidden" : "published",
-      nowIso(),
-      postId,
-    ),
-  );
-  await c.env.DB.batch(stmts);
+  if (action === "publish") {
+    await setStatus("published").run();
+  } else if (action === "publish_without_link") {
+    await db.batch([db.prepare("UPDATE post_products SET selected = 0 WHERE post_id = ?1").bind(postId), setStatus("published")]);
+  } else if (action === "hide") {
+    await setStatus("hidden").run();
+  }
   return c.redirect("/admin", 303);
 });
 
-// ---- 画像（R2） ----
+app.get("/admin/guides", async (c) => {
+  const me = await loadMe(c);
+  return me ? c.html(<GuidesPage me={me} />) : toConnect(c);
+});
 
-app.get("/img/*", async (c) => {
-  const key = c.req.path.slice("/img/".length);
-  const obj = await c.env.IMAGES.get(key);
-  if (!obj) return c.notFound();
-  const headers = new Headers();
-  obj.writeHttpMetadata(headers);
-  headers.set("cache-control", "public, max-age=31536000, immutable");
-  return new Response(obj.body, { headers });
+app.get("/admin/earnings", async (c) => {
+  const me = await loadMe(c);
+  return me ? c.html(<EarningsPage me={me} />) : toConnect(c);
+});
+
+app.get("/admin/website", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  const [n, aff] = await Promise.all([counts(c, me.id), rakutenId(c, me.id)]);
+  return c.html(
+    <WebsitePage
+      me={me}
+      siteUrl={`${c.env.APP_URL}/${me.handle}`}
+      counts={n}
+      rakutenAffiliateId={aff}
+      flash={c.req.query("saved") ? "Saved." : undefined}
+    />,
+  );
+});
+
+app.post("/admin/website", async (c) => {
+  const s = await getSession(c);
+  if (!s) return toConnect(c);
+  const form = await c.req.formData();
+  const text = (k: string, max: number) => String(form.get(k) ?? "").trim().slice(0, max);
+  const theme = ["light", "dark", "paper"].includes(text("theme", 10)) ? text("theme", 10) : "light";
+  const affiliateId = text("rakutenAffiliateId", 100);
+  const db = c.env.DB;
+  const stmts = [
+    db.prepare("UPDATE influencers SET display_name = ?1, bio = ?2, theme = ?3 WHERE id = ?4").bind(
+      text("displayName", 80) || null,
+      text("bio", 300) || null,
+      theme,
+      s.influencerId,
+    ),
+    db.prepare("DELETE FROM affiliate_accounts WHERE provider = 'rakuten' AND influencer_id = ?1").bind(s.influencerId),
+  ];
+  if (affiliateId) {
+    stmts.push(
+      db.prepare("INSERT INTO affiliate_accounts (id, provider, owner_type, influencer_id, credentials) VALUES (?1, 'rakuten', 'influencer', ?2, ?3)").bind(
+        newId(),
+        s.influencerId,
+        JSON.stringify({ affiliateId }),
+      ),
+    );
+  }
+  await db.batch(stmts);
+  return c.redirect("/admin/website?saved=1", 303);
 });
 
 // ---- 公開プロフィールページ ----
@@ -196,17 +315,20 @@ app.get("/:handle", async (c) => {
   const handle = decodeURIComponent(c.req.param("handle")).replace(/^@/, "").toLowerCase();
   const db = c.env.DB;
   const influencer = await db
-    .prepare("SELECT id, handle, display_name, bio, avatar_url FROM influencers WHERE handle = ?1")
+    .prepare(
+      `SELECT i.id, i.handle, i.display_name, i.bio, i.avatar_url, i.theme, a.username AS ig_username
+       FROM influencers i LEFT JOIN instagram_accounts a ON a.influencer_id = i.id WHERE i.handle = ?1`,
+    )
     .bind(handle)
     .first<ProfileInfluencer & { id: string }>();
   if (!influencer) return c.notFound();
 
   const { results: posts } = await db
     .prepare(
-      "SELECT id, first_sentence, permalink, image_key FROM posts WHERE influencer_id = ?1 AND status = 'published' ORDER BY posted_at DESC LIMIT 60",
+      "SELECT id, first_sentence, permalink, posted_at FROM posts WHERE influencer_id = ?1 AND status = 'published' ORDER BY posted_at DESC LIMIT 60",
     )
     .bind(influencer.id)
-    .all<Omit<ProfilePost, "products">>();
+    .all<{ id: string; first_sentence: string | null; permalink: string | null; posted_at: string }>();
   const { results: products } = await db
     .prepare(
       `SELECT pp.post_id, pp.id, pp.provider, pp.title, pp.price, pp.image_url, pp.affiliate_url
@@ -219,7 +341,13 @@ app.get("/:handle", async (c) => {
   const byPost = new Map<string, ProfileProduct[]>();
   for (const p of products) byPost.set(p.post_id, [...(byPost.get(p.post_id) ?? []), p]);
   c.header("cache-control", "public, max-age=60");
-  return c.html(<ProfilePage influencer={influencer} posts={posts.map((p) => ({ ...p, products: byPost.get(p.id) ?? [] }))} />);
+  return c.html(
+    <ProfilePage
+      influencer={influencer}
+      url={`${c.env.APP_URL}/${influencer.handle}`}
+      posts={posts.map((p) => ({ ...p, products: byPost.get(p.id) ?? [] }))}
+    />,
+  );
 });
 
 export default {

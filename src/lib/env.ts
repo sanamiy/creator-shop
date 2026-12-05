@@ -1,7 +1,6 @@
 /** Workers のバインディングと環境変数（wrangler.jsonc の vars とシークレット） */
 export type Bindings = {
   DB: D1Database;
-  IMAGES: R2Bucket;
   APP_URL: string;
   INSTAGRAM_API_VERSION: string;
   RAKUTEN_ITEM_SEARCH_VERSION: string;

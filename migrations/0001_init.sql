@@ -4,7 +4,8 @@ CREATE TABLE influencers (
   handle TEXT NOT NULL UNIQUE,                 -- 公開URL /{handle}
   display_name TEXT,
   bio TEXT,
-  avatar_url TEXT,
+  avatar_url TEXT,                             -- IGのプロフィール画像URL（同期のたびに更新）
+  theme TEXT NOT NULL DEFAULT 'light',         -- 公開ページのテーマ: light | dark | paper
   -- 一言目に商品が無い投稿: 'show_without_link' | 'hide'
   no_product_policy TEXT NOT NULL DEFAULT 'show_without_link',
   -- 確信度がこの値以上なら自動公開、未満なら確認待ち
@@ -41,7 +42,7 @@ CREATE TABLE affiliate_accounts (
 );
 CREATE UNIQUE INDEX affiliate_accounts_unique ON affiliate_accounts (provider, owner_type, IFNULL(influencer_id, ''));
 
--- 取り込んだInstagram投稿
+-- 取り込んだInstagram投稿（画像や動画は保存しない。キャプションとリンクのみ）
 CREATE TABLE posts (
   id TEXT PRIMARY KEY,
   influencer_id TEXT NOT NULL REFERENCES influencers(id) ON DELETE CASCADE,
@@ -50,7 +51,6 @@ CREATE TABLE posts (
   caption TEXT,
   first_sentence TEXT,
   permalink TEXT,
-  image_key TEXT,                              -- R2のキー（IGの画像URLは失効するため複製）
   posted_at TEXT NOT NULL,
   -- pending / needs_review（確認待ち）/ published / hidden / error
   status TEXT NOT NULL DEFAULT 'pending',

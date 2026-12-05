@@ -2,7 +2,7 @@ import { resolveAffiliateAccounts, type ProductCandidate } from "./affiliate";
 import { extractFirstSentence, extractHashtags, extractMentions } from "./caption";
 import { newId, nowIso, type Bindings } from "./env";
 import { chooseCandidate, extractProduct, toQuery } from "./identify";
-import { coverImageUrl, listRecentMedia, refreshToken, type IgMedia } from "./instagram";
+import { getProfile, listRecentMedia, refreshToken, type IgMedia } from "./instagram";
 
 const CANDIDATES_PER_PROVIDER = 5;
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -38,6 +38,12 @@ export async function syncInfluencer(env: Bindings, influencerId: string): Promi
     .all<{ ig_media_id: string }>();
   const knownIds = new Set(known.map((r) => r.ig_media_id));
 
+  // プロフィール画像のURLは期限付きなので、同期のたびに取り直す
+  const profile = await getProfile(env, account.access_token).catch(() => null);
+  if (profile?.profile_picture_url) {
+    await env.DB.prepare("UPDATE influencers SET avatar_url = ?1 WHERE id = ?2").bind(profile.profile_picture_url, influencerId).run();
+  }
+
   // 初回は直近25件だけ取り込む
   const media = await listRecentMedia(env, account.access_token, { knownIds, maxPages: knownIds.size ? 4 : 1 });
   for (const m of media.reverse()) {
@@ -64,23 +70,12 @@ async function markError(env: Bindings, postId: string, e: unknown) {
     .run();
 }
 
-/** IGの画像URLは時間がたつと失効するので、取り込み時にR2へ複製する */
+/** 投稿のキャプションとリンクだけを保存する（画像・動画はダウンロードしない） */
 async function importMedia(env: Bindings, influencerId: string, m: IgMedia): Promise<string | null> {
-  let imageKey: string | null = null;
-  const src = coverImageUrl(m);
-  if (src) {
-    const res = await fetch(src);
-    if (res.ok && res.body) {
-      imageKey = `${influencerId}/${m.id}.jpg`;
-      await env.IMAGES.put(imageKey, res.body, {
-        httpMetadata: { contentType: res.headers.get("content-type") ?? "image/jpeg" },
-      });
-    }
-  }
   const id = newId();
   const r = await env.DB.prepare(
-    `INSERT INTO posts (id, influencer_id, ig_media_id, media_type, caption, first_sentence, permalink, image_key, posted_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT(ig_media_id) DO NOTHING`,
+    `INSERT INTO posts (id, influencer_id, ig_media_id, media_type, caption, first_sentence, permalink, posted_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(ig_media_id) DO NOTHING`,
   )
     .bind(
       id,
@@ -90,7 +85,6 @@ async function importMedia(env: Bindings, influencerId: string, m: IgMedia): Pro
       m.caption ?? null,
       extractFirstSentence(m.caption),
       m.permalink,
-      imageKey,
       new Date(m.timestamp).toISOString(),
     )
     .run();

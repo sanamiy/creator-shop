@@ -1,0 +1,476 @@
+import type { Child } from "hono/jsx";
+import { IconChevronLeft, IconChevronRight, IconPlay, IconTag } from "./icons";
+import { Layout } from "./layout";
+
+export type Tab = "home" | "content" | "guides" | "earnings" | "website";
+const TABS: { id: Tab; label: string; href: string }[] = [
+  { id: "home", label: "Home", href: "/admin" },
+  { id: "content", label: "Content", href: "/admin/content" },
+  { id: "guides", label: "Guides", href: "/admin/guides" },
+  { id: "earnings", label: "Earnings", href: "/admin/earnings" },
+  { id: "website", label: "Website", href: "/admin/website" },
+];
+
+export type Me = { handle: string; display_name: string | null; avatar_url: string | null };
+
+/** ダッシュボード共通のヘッダー（ワードマーク＋アバター＋タブ） */
+export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; children: Child; pad?: string }) {
+  return (
+    <Layout title={`${props.title} · Creator Shoten`}>
+      <div class="frame">
+        <header class="stack" style="padding:16px 20px 0;gap:6px;border-bottom:1px solid var(--line)">
+          <div class="row" style="justify-content:space-between">
+            <a class="wordmark" href="/admin">Creator Shoten</a>
+            <form action="/logout" method="post" style="margin:0">
+              <button aria-label="Log out" title="Log out" style="width:44px;height:44px;margin-right:-6px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer">
+                {props.me.avatar_url ? (
+                  <img src={props.me.avatar_url} alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover" />
+                ) : (
+                  <span style="width:32px;height:32px;border-radius:50%;background:var(--ph);display:block" />
+                )}
+              </button>
+            </form>
+          </div>
+          <nav aria-label="Main" class="row" style="gap:18px;overflow-x:auto">
+            {TABS.map((t) => (
+              <a
+                href={t.href}
+                aria-current={t.id === props.tab ? "page" : undefined}
+                style={`padding:12px 0;font-size:14px;text-decoration:none;white-space:nowrap;border-bottom:2px solid ${t.id === props.tab ? "var(--ink)" : "transparent"};font-weight:${t.id === props.tab ? 600 : 500};color:${t.id === props.tab ? "var(--ink)" : "var(--sub)"}`}
+              >
+                {t.label}
+              </a>
+            ))}
+          </nav>
+        </header>
+        <main class="stack" style={`padding:${props.pad ?? "24px 20px 32px"};gap:28px`}>
+          {props.flash && <p class="notice">{props.flash}</p>}
+          {props.children}
+        </main>
+      </div>
+    </Layout>
+  );
+}
+
+const yen = (n: number | null) => (n == null ? "" : `¥${n.toLocaleString("ja-JP")}`);
+
+function ago(iso: string | null): string {
+  if (!iso) return "not synced yet";
+  const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (min < 1) return "synced just now";
+  if (min < 60) return `synced ${min} min ago`;
+  const h = Math.round(min / 60);
+  return h < 24 ? `synced ${h} h ago` : `synced ${Math.round(h / 24)} d ago`;
+}
+
+function Thumb(props: { src?: string | null; w?: number; h?: number }) {
+  const style = `width:${props.w ?? 56}px;height:${props.h ?? 68}px`;
+  return props.src ? (
+    <img class="thumb" src={props.src} alt="" style={style} loading="lazy" />
+  ) : (
+    <div class="thumb" style={style}>
+      <IconTag />
+    </div>
+  );
+}
+
+// ---------- 2. Home ----------
+
+export type ReviewItem = { id: string; first_sentence: string | null; candidates: number; image_url: string | null };
+
+export function HomePage(props: {
+  me: Me;
+  flash?: string;
+  counts: { posts: number; live: number; picks: number };
+  review: ReviewItem[];
+  lastSyncedAt: string | null;
+  syncError: string | null;
+  hasAffiliateId: boolean;
+}) {
+  return (
+    <Shell tab="home" me={props.me} title="Home" flash={props.flash}>
+      <div class="stack" style="gap:6px">
+        <div class="t13 sub">Earnings this month</div>
+        <h1 class="big">—</h1>
+        <div class="t13 sub">Earnings reports are coming soon</div>
+      </div>
+      <div class="stats">
+        <div>
+          <div class="v">{props.counts.posts.toLocaleString()}</div>
+          <div class="l">Posts</div>
+        </div>
+        <div>
+          <div class="v">{props.counts.live.toLocaleString()}</div>
+          <div class="l">Live</div>
+        </div>
+        <div>
+          <div class="v">{props.counts.picks.toLocaleString()}</div>
+          <div class="l">Picks</div>
+        </div>
+      </div>
+      {props.syncError && <p class="notice err">Sync error: {props.syncError}</p>}
+      {!props.hasAffiliateId && (
+        <a class="list-row" href="/admin/website#affiliate" style="border-top:1px solid var(--line)">
+          <Thumb />
+          <div class="stack" style="gap:4px;min-width:0">
+            <div class="title">Add your Rakuten affiliate ID</div>
+            <div class="t13 sub">Needed before product links can be added</div>
+          </div>
+        </a>
+      )}
+      <div class="stack" style="gap:4px">
+        <div class="between">
+          <h2 class="h2">To review</h2>
+          <a class="t13 sub" href="/admin/content?status=review">See all</a>
+        </div>
+        {props.review.length === 0 && <p class="t14 sub" style="padding:14px 0">Nothing to review. New posts are checked every 15 minutes ({ago(props.lastSyncedAt)}).</p>}
+        {props.review.slice(0, 5).map((r) => (
+          <a class="list-row" href={`/admin/posts/${r.id}`}>
+            <Thumb src={r.image_url} />
+            <div class="stack" style="gap:4px;min-width:0">
+              <div class="title">{r.first_sentence || "(no caption)"}</div>
+              <div class="t13 sub">
+                {r.candidates > 0 ? `New post · ${r.candidates} products to confirm` : "New post · no product found"}
+              </div>
+            </div>
+          </a>
+        ))}
+        <form action="/admin/sync" method="post" style="margin:16px 0 0">
+          <button class="btn sm">Sync now</button>
+        </form>
+      </div>
+    </Shell>
+  );
+}
+
+// ---------- 3. Content ----------
+
+export type ContentPost = {
+  id: string;
+  first_sentence: string | null;
+  media_type: string;
+  status: string;
+  image_url: string | null;
+  permalink: string | null;
+};
+const BADGE: Record<string, string> = { published: "Live", needs_review: "Review", hidden: "Hidden", error: "Error", pending: "New" };
+
+export function ContentPage(props: {
+  me: Me;
+  igUsername: string | null;
+  posts: ContentPost[];
+  total: number;
+  live: number;
+  lastSyncedAt: string | null;
+  platform: string;
+  status: string;
+}) {
+  const chip = (id: string, label: string) => (
+    <a class={`chip${props.platform === id ? " on" : ""}`} href={`/admin/content?platform=${id}`} role="tab" aria-selected={props.platform === id}>
+      {label}
+    </a>
+  );
+  const showIg = props.platform === "all" || props.platform === "instagram";
+  return (
+    <Shell tab="content" me={props.me} title="Content" pad="20px 0 32px">
+      <div class="stack" style="padding:0 20px;gap:4px">
+        <h1 class="h1">Your posts</h1>
+        <div class="t13 sub">
+          {props.total} imported · {props.live} live · {ago(props.lastSyncedAt)}
+        </div>
+      </div>
+      <div class="stack hair" style="margin:0 20px">
+        <div class="kv">
+          <div style="font-weight:500">Instagram</div>
+          <div class="sub">{props.igUsername ? `${props.total} posts` : "Not connected"}</div>
+        </div>
+        <div class="kv">
+          <div style="font-weight:500">TikTok</div>
+          <span class="soon-tag">Soon</span>
+        </div>
+        <div class="kv">
+          <div style="font-weight:500">YouTube</div>
+          <span class="soon-tag">Soon</span>
+        </div>
+      </div>
+      <div class="chips" role="tablist" aria-label="Filter by platform" style="padding:0 20px">
+        {chip("all", "All")}
+        {chip("instagram", "Instagram")}
+        {chip("tiktok", "TikTok")}
+        {chip("youtube", "YouTube")}
+      </div>
+      {showIg && props.posts.length > 0 ? (
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px">
+          {props.posts.map((p) => (
+            <a href={`/admin/posts/${p.id}`} style="aspect-ratio:4/5;position:relative;display:block;background:var(--panel);text-decoration:none;color:var(--ink);overflow:hidden">
+              {p.image_url ? (
+                <img src={p.image_url} alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block" />
+              ) : (
+                <div style="padding:10px;font-size:12px;line-height:1.4;font-weight:500;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden">
+                  {p.first_sentence || "(no caption)"}
+                </div>
+              )}
+              {p.media_type === "VIDEO" && (
+                <span style="position:absolute;top:8px;right:8px;color:#FFFFFF;filter:drop-shadow(0 0 1px rgba(0,0,0,.4))">
+                  <IconPlay />
+                </span>
+              )}
+              <span style="position:absolute;left:6px;bottom:6px;font-size:11px;font-weight:600;padding:3px 7px;border-radius:6px;background:#FFFFFF;color:#111111">
+                {BADGE[p.status] ?? p.status}
+              </span>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p class="t14 sub" style="padding:0 20px">
+          {showIg ? "No posts yet. Posts appear here after the next sync." : "This platform is coming soon."}
+        </p>
+      )}
+      <p class="t12 sub" style="padding:0 20px;line-height:1.5">
+        Photos and videos stay on Instagram. Tiles show the matched product image, or the first line of the caption.
+      </p>
+    </Shell>
+  );
+}
+
+// ---------- 投稿の確認（Guide editor のレイアウトを流用） ----------
+
+export type ReviewCandidate = { id: string; title: string; price: number | null; image_url: string | null; selected: number; provider: string };
+
+export function PostReviewPage(props: {
+  post: { id: string; first_sentence: string | null; caption: string | null; permalink: string | null; status: string; confidence: number | null; error: string | null; posted_at: string };
+  candidates: ReviewCandidate[];
+}) {
+  const p = props.post;
+  const selected = props.candidates.filter((c) => c.selected).length;
+  const statusLabel = { published: "Live", needs_review: "To review", hidden: "Hidden", error: "Error", pending: "Processing" }[p.status] ?? p.status;
+  return (
+    <Layout title="Review post · Creator Shoten">
+      <div class="frame">
+        <header class="row" style="height:60px;padding:0 12px 0 4px;border-bottom:1px solid var(--line);justify-content:space-between">
+          <a href="/admin" aria-label="Back" class="row" style="width:44px;height:44px;justify-content:center">
+            <IconChevronLeft />
+          </a>
+          <div class="t13 sub">{statusLabel}</div>
+          <form action={`/admin/posts/${p.id}`} method="post" style="margin:0">
+            <input type="hidden" name="action" value="publish" />
+            <button class="btn primary sm" style="min-height:40px">Publish</button>
+          </form>
+        </header>
+        <main class="stack" style="padding:20px 20px 32px;gap:24px">
+          <div class="stack" style="gap:10px">
+            <div class="eyebrow sm">
+              Instagram · {new Date(p.posted_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "Asia/Tokyo" })}
+              {p.confidence != null && ` · ${Math.round(p.confidence * 100)}% match`}
+            </div>
+            <h1 style="font-size:24px;font-weight:700;letter-spacing:-0.02em;line-height:1.2">{p.first_sentence || "(no caption)"}</h1>
+            {p.caption && p.caption !== p.first_sentence && (
+              <p class="t15" style="line-height:1.55;color:var(--body);white-space:pre-line;max-height:9em;overflow:hidden">{p.caption}</p>
+            )}
+            {p.permalink && (
+              <a class="t13" href={p.permalink} target="_blank" rel="noopener noreferrer">
+                Open on Instagram
+              </a>
+            )}
+            {p.error && <p class="notice">{p.error}</p>}
+          </div>
+          <div class="stack">
+            <div class="between" style="margin-bottom:8px">
+              <h2 class="h2">Products</h2>
+              <div class="t13 sub">{selected > 0 ? "1 confirmed" : `${props.candidates.length} found`}</div>
+            </div>
+            {props.candidates.length === 0 && <p class="t14 sub hair" style="padding:12px 0">No matching product was found for the first line.</p>}
+            {props.candidates.map((c) => (
+              <form action={`/admin/posts/${p.id}`} method="post" class="row hair" style="gap:12px;padding:12px 0;margin:0">
+                <input type="hidden" name="productId" value={c.id} />
+                <Thumb src={c.image_url} w={48} h={48} />
+                <div class="stack" style="flex:1;min-width:0;gap:2px">
+                  <div class="t14" style="font-weight:500;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{c.title}</div>
+                  <div class="t12 sub">
+                    {yen(c.price)}
+                    {c.provider === "rakuten" ? " · Rakuten" : ""}
+                  </div>
+                </div>
+                {c.selected ? (
+                  <span class="row" style="min-width:80px;min-height:36px;justify-content:center;border-radius:999px;background:var(--panel);color:var(--sub);font-size:13px;font-weight:600">Added</span>
+                ) : (
+                  <button class="btn sm" style="min-width:80px">Confirm</button>
+                )}
+              </form>
+            ))}
+          </div>
+          <div class="row" style="gap:8px">
+            <form action={`/admin/posts/${p.id}`} method="post" style="margin:0">
+              <input type="hidden" name="action" value="publish_without_link" />
+              <button class="btn sm">Publish without link</button>
+            </form>
+            <form action={`/admin/posts/${p.id}`} method="post" style="margin:0">
+              <input type="hidden" name="action" value="hide" />
+              <button class="btn sm">Hide</button>
+            </form>
+          </div>
+        </main>
+      </div>
+    </Layout>
+  );
+}
+
+// ---------- 4. Guides / 6. Earnings（見た目のみ） ----------
+
+export function GuidesPage(props: { me: Me }) {
+  return (
+    <Shell tab="guides" me={props.me} title="Guides">
+      <div class="row" style="justify-content:space-between">
+        <h1 class="h1">Guides</h1>
+        <span class="btn soon" style="min-height:40px">New with AI</span>
+      </div>
+      <div class="chips">
+        <span class="chip on">Drafts 0</span>
+        <span class="chip">Live 0</span>
+        <span class="chip">All</span>
+      </div>
+      <div class="panel stack" style="gap:6px">
+        <div class="h2">Guides are coming soon</div>
+        <p class="t14 sub" style="line-height:1.5">
+          Soon, AI will turn several of your posts into one shoppable guide you can edit and publish. For now, each post appears on your website with its product link.
+        </p>
+      </div>
+    </Shell>
+  );
+}
+
+export function EarningsPage(props: { me: Me }) {
+  return (
+    <Shell tab="earnings" me={props.me} title="Earnings">
+      <div class="chips">
+        <span class="chip">Week</span>
+        <span class="chip on">Month</span>
+        <span class="chip">Year</span>
+      </div>
+      <div class="stack" style="gap:6px">
+        <div class="t13 sub">Commission · {new Date().toLocaleDateString("en-US", { month: "long", timeZone: "Asia/Tokyo" })}</div>
+        <h1 class="big">—</h1>
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:6px;height:96px" aria-hidden="true">
+        {Array.from({ length: 14 }, (_, i) => (
+          <div style={`flex:1;height:${12 + ((i * 37) % 50)}%;border-radius:3px;background:var(--line)`} />
+        ))}
+      </div>
+      <div class="panel stack" style="gap:6px">
+        <div class="h2">Earnings reports are coming soon</div>
+        <p class="t14 sub" style="line-height:1.5">Until then, check clicks and commission in your Rakuten Affiliate dashboard.</p>
+        <a class="t14" href="https://affiliate.rakuten.co.jp/" target="_blank" rel="noopener noreferrer" style="font-weight:600">
+          Open Rakuten Affiliate
+        </a>
+      </div>
+    </Shell>
+  );
+}
+
+// ---------- 7. Website ----------
+
+export function WebsitePage(props: {
+  me: Me & { bio: string | null; theme: string };
+  siteUrl: string;
+  counts: { live: number; picks: number };
+  rakutenAffiliateId: string;
+  flash?: string;
+}) {
+  const themes = [
+    { id: "light", label: "Light", swatch: "#FFFFFF", ink: "#111111" },
+    { id: "dark", label: "Dark", swatch: "#111111", ink: "#F5F5F5" },
+    { id: "paper", label: "Paper", swatch: "#F6F1E7", ink: "#1F1B16" },
+  ];
+  const shortUrl = props.siteUrl.replace(/^https?:\/\//, "");
+  return (
+    <Shell tab="website" me={props.me} title="Website" flash={props.flash} pad="20px 20px 32px">
+      <div class="stack" style="gap:12px">
+        <h1 class="h1">Your website</h1>
+        <a class="card row" href={props.siteUrl} target="_blank" rel="noopener" style="gap:14px;text-decoration:none">
+          <div style="width:64px;height:88px;flex-shrink:0;border-radius:6px;background:var(--panel);overflow:hidden">
+            {props.me.avatar_url && <img src={props.me.avatar_url} alt="" style="width:100%;height:100%;object-fit:cover" />}
+          </div>
+          <div class="stack" style="flex-grow:1;gap:4px;min-width:0">
+            <div class="t15" style="font-weight:600;overflow-wrap:anywhere">{shortUrl}</div>
+            <div class="t13 sub">
+              Live · {props.counts.live} posts · {props.counts.picks} picks
+            </div>
+          </div>
+          <IconChevronRight />
+        </a>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+          <button class="btn" type="button" data-copy={props.siteUrl} id="copy-link">
+            Copy link
+          </button>
+          <a class="btn primary" href="https://www.instagram.com/accounts/edit/" target="_blank" rel="noopener noreferrer">
+            Add to bio
+          </a>
+        </div>
+      </div>
+
+      <form action="/admin/website" method="post" class="stack" style="gap:28px;margin:0">
+        <div class="stack" style="gap:12px">
+          <h2 class="h2">Profile</h2>
+          <div class="field">
+            <label for="site-name">Name</label>
+            <input class="input" id="site-name" name="displayName" type="text" value={props.me.display_name ?? ""} />
+          </div>
+          <div class="field">
+            <label for="site-bio">Bio</label>
+            <textarea class="input" id="site-bio" name="bio" rows={3}>
+              {props.me.bio ?? ""}
+            </textarea>
+          </div>
+        </div>
+        <div class="stack" style="gap:12px">
+          <h2 class="h2">Theme</h2>
+          <div role="radiogroup" aria-label="Theme" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+            {themes.map((t) => (
+              <label
+                class="stack"
+                style={`gap:8px;padding:10px;border-radius:12px;cursor:pointer;border:${props.me.theme === t.id ? "1.5px solid var(--ink)" : "1px solid var(--line)"}`}
+              >
+                <input type="radio" name="theme" value={t.id} checked={props.me.theme === t.id} style="position:absolute;opacity:0" />
+                <div style={`height:56px;border-radius:8px;border:1px solid var(--line);background:${t.swatch};display:flex;align-items:flex-end;padding:8px`}>
+                  <div style={`width:60%;height:6px;border-radius:3px;background:${t.ink}`} />
+                </div>
+                <div class="t13" style="font-weight:500">{t.label}</div>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div class="stack" style="gap:12px" id="affiliate">
+          <h2 class="h2">Affiliate</h2>
+          <div class="field">
+            <label for="rakuten-id">Rakuten affiliate ID</label>
+            <input class="input" id="rakuten-id" name="rakutenAffiliateId" type="text" value={props.rakutenAffiliateId} placeholder="e.g. 1a2b3c4d.5e6f7a8b.1a2b3c4e.5e6f7a8c" />
+          </div>
+          <p class="t12 sub" style="line-height:1.5">Product links are created with your own ID, so commission goes to your Rakuten account.</p>
+        </div>
+        <button class="btn primary lg">Save</button>
+      </form>
+
+      <div class="stack">
+        <h2 class="h2" style="margin-bottom:6px">Languages</h2>
+        <div class="kv hair">
+          <div>Japanese</div>
+          <div class="sub">Default</div>
+        </div>
+        <div class="kv">
+          <div>English</div>
+          <span class="soon-tag">Soon</span>
+        </div>
+        <div class="kv">
+          <div>Chinese</div>
+          <span class="soon-tag">Soon</span>
+        </div>
+      </div>
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `document.getElementById('copy-link')?.addEventListener('click',function(e){var b=e.currentTarget;navigator.clipboard.writeText(b.dataset.copy).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy link'},1500)})});
+document.querySelectorAll('input[name=theme]').forEach(function(r){r.addEventListener('change',function(){document.querySelectorAll('input[name=theme]').forEach(function(x){x.parentElement.style.border=x.checked?'1.5px solid var(--ink)':'1px solid var(--line)'})})});`,
+        }}
+      />
+    </Shell>
+  );
+}

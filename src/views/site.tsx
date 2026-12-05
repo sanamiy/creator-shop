@@ -1,0 +1,151 @@
+import { IconShare } from "./icons";
+import { Layout } from "./layout";
+
+export type ProfileInfluencer = { handle: string; display_name: string | null; bio: string | null; avatar_url: string | null; theme: string; ig_username: string | null };
+export type ProfileProduct = { id: string; provider: string; title: string; price: number | null; image_url: string | null; affiliate_url: string };
+export type ProfilePost = { id: string; first_sentence: string | null; permalink: string | null; posted_at: string; products: ProfileProduct[] };
+
+const yen = (n: number | null) => (n == null ? "" : `¥${n.toLocaleString("ja-JP")}`);
+const dateJa = (iso: string) => new Date(iso).toLocaleDateString("ja-JP", { month: "long", day: "numeric", timeZone: "Asia/Tokyo" });
+
+/** トップページ（サービス紹介） */
+export function LandingPage() {
+  return (
+    <Layout title="Creator Shoten · クリエーターショップ" description="Instagramの投稿から、商品リンク付きのプロフィールページを自動で作ります。">
+      <main class="frame" style="padding:24px 24px 32px;gap:32px">
+        <div class="wordmark">Creator Shoten</div>
+        <div class="stack" style="gap:12px;margin-top:40px">
+          <h1 style="font-size:34px;font-weight:700;line-height:1.1;letter-spacing:-0.03em">
+            Create once.
+            <br />
+            Earn again and again.
+          </h1>
+          <p class="t15 sub" style="line-height:1.55">
+            Instagramに投稿するだけで、キャプションの一言目から商品を見つけ、アフィリエイトリンク付きのページに載せます。
+          </p>
+        </div>
+        <div class="stack" style="margin-top:auto;gap:12px">
+          <a class="btn primary lg" href="/admin">Get started</a>
+          <a class="btn lg" href="/admin">Log in</a>
+        </div>
+      </main>
+    </Layout>
+  );
+}
+
+function ProductLink(props: { p: ProfileProduct }) {
+  const p = props.p;
+  // affiliate_url はAPIが返したものをそのまま使う（短縮・リダイレクト・改変をしない）
+  return (
+    <a href={p.affiliate_url} target="_blank" rel="sponsored noopener" class="card row" style="gap:12px;text-decoration:none;padding:10px">
+      {p.image_url ? (
+        <img src={p.image_url} alt="" loading="lazy" style="width:64px;height:64px;flex-shrink:0;border-radius:8px;object-fit:cover;background:var(--panel)" />
+      ) : (
+        <div style="width:64px;height:64px;flex-shrink:0;border-radius:8px;background:var(--panel)" />
+      )}
+      <div class="stack" style="flex:1;min-width:0;gap:4px">
+        <div class="t14" style="font-weight:600;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{p.title}</div>
+        <div class="t13 sub">
+          {yen(p.price)}
+          {p.provider === "rakuten" ? " · 楽天市場" : ""}
+        </div>
+      </div>
+      <span class="btn sm primary" style="flex-shrink:0">Shop</span>
+    </a>
+  );
+}
+
+/** 8. 公開プロフィール（投稿はリンクカードのみ。画像・動画は保存も表示もしない） */
+export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string }) {
+  const inf = props.influencer;
+  const name = inf.display_name || inf.handle;
+  const picks = props.posts.flatMap((p) => p.products);
+  return (
+    <Layout title={`${name} · Creator Shoten`} description={inf.bio ?? `${name}のおすすめ`} theme={inf.theme}>
+      <div class="frame">
+        <header class="row" style="height:56px;padding:0 12px;justify-content:space-between">
+          <span class="soon-tag" title="このページには広告が含まれます">PR</span>
+          <button
+            id="share"
+            aria-label="Share"
+            data-url={props.url}
+            style="width:44px;height:44px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;color:var(--ink);cursor:pointer"
+          >
+            <IconShare />
+          </button>
+        </header>
+        <div class="stack" style="padding:8px 24px 0;align-items:center;gap:14px;text-align:center">
+          {inf.avatar_url ? (
+            <img src={inf.avatar_url} alt={name} style="width:112px;height:112px;border-radius:50%;object-fit:cover;display:block" />
+          ) : (
+            <div style="width:112px;height:112px;border-radius:50%;background:var(--ph)" />
+          )}
+          <div class="stack" style="gap:8px;align-items:center">
+            <h1 style="font-size:28px;font-weight:700;line-height:1.1;letter-spacing:-0.03em">{name}</h1>
+            {inf.bio && <p style="max-width:300px;font-size:15px;line-height:1.5;color:var(--body);white-space:pre-line">{inf.bio}</p>}
+          </div>
+          {inf.ig_username && (
+            <div class="row" style="gap:8px;justify-content:center">
+              <a class="chip" href={`https://www.instagram.com/${inf.ig_username}/`} target="_blank" rel="noopener" style="min-height:40px">
+                Instagram
+              </a>
+            </div>
+          )}
+        </div>
+        <div style="margin:28px 20px 0;height:1px;background:var(--line)" />
+
+        <div class="stack" style="padding:24px 20px 0;gap:28px">
+          {props.posts.length === 0 && <p class="t14 sub" style="text-align:center">まだ投稿がありません。</p>}
+          {props.posts.map((post) => (
+            <article class="stack" style="gap:10px">
+              <div class="eyebrow sm">Instagram · {dateJa(post.posted_at)}</div>
+              <div style="font-size:19px;font-weight:700;line-height:1.3;letter-spacing:-0.01em">{post.first_sentence || "Instagramの投稿"}</div>
+              {post.products.map((p) => (
+                <ProductLink p={p} />
+              ))}
+              {post.permalink && (
+                <a class="t13 sub" href={post.permalink} target="_blank" rel="noopener" style="font-weight:500">
+                  Instagramで投稿を見る
+                </a>
+              )}
+            </article>
+          ))}
+        </div>
+
+        {picks.length > 0 && (
+          <div class="stack" id="picks" style="margin-top:40px;padding:28px 20px;background:var(--panel);gap:16px">
+            <div class="between">
+              <h2 style="font-size:20px;font-weight:700;letter-spacing:-0.02em">Picks</h2>
+              <span class="t13" style="color:var(--body)">{picks.length} items</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+              {picks.slice(0, 12).map((p) => (
+                <a href={p.affiliate_url} target="_blank" rel="sponsored noopener" class="stack" style="gap:6px;text-decoration:none;color:var(--ink)">
+                  {p.image_url ? (
+                    <img src={p.image_url} alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--bg)" />
+                  ) : (
+                    <div style="width:100%;aspect-ratio:1;background:var(--bg)" />
+                  )}
+                  <div style="font-size:13px;font-weight:600;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{p.title}</div>
+                  <div class="t12 sub">{yen(p.price)}</div>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <footer class="stack t12 sub" style="margin-top:auto;padding:24px 20px 32px;gap:8px;line-height:1.5">
+          <div>このページの商品リンクには広告（アフィリエイトリンク）が含まれます。リンクから購入されると、{name}に紹介料が支払われることがあります。</div>
+          <div>
+            Made with <a href="/">Creator Shoten</a>
+          </div>
+        </footer>
+      </div>
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `document.getElementById('share').addEventListener('click',function(e){var u=e.currentTarget.dataset.url;if(navigator.share){navigator.share({url:u,title:document.title}).catch(function(){})}else{navigator.clipboard.writeText(u)}});`,
+        }}
+      />
+    </Layout>
+  );
+}

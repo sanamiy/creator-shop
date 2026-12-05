@@ -12,11 +12,10 @@
       "binding": "DB",
       "database_name": "creator-shop",
       // `npx wrangler d1 create creator-shop` で表示されたIDに置き換える
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "9f9b6d28-1fb8-4d3a-afed-4549f516b55a",
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "creator-shop-images" }],
   "vars": {
     "APP_URL": "http://localhost:8787",
     "INSTAGRAM_API_VERSION": "v24.0",
