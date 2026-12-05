@@ -11,7 +11,7 @@
     {
       "binding": "DB",
       "database_name": "creator-shop",
-      // `npx wrangler d1 create influencer-profile` で表示されたIDに置き換える
+      // `npx wrangler d1 create creator-shop` で表示されたIDに置き換える
       "database_id": "REPLACE_WITH_D1_DATABASE_ID",
       "migrations_dir": "migrations"
     }
