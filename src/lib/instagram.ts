@@ -17,7 +17,15 @@ export type IgMedia = {
   media_type: "IMAGE" | "VIDEO" | "CAROUSEL_ALBUM";
   permalink: string;
   timestamp: string;
+  /** 画像のURL（期限付き）。動画では動画ファイルのURL */
+  media_url?: string;
+  /** 動画のサムネイルURL（期限付き） */
+  thumbnail_url?: string;
 };
+
+/** 一覧に出すサムネイルのURL。動画はサムネイル、それ以外は画像そのもの */
+export const thumbnailOf = (m: Pick<IgMedia, "media_type" | "media_url" | "thumbnail_url">) =>
+  (m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url ?? m.thumbnail_url) ?? null;
 
 export type IgProfile = {
   user_id: string;
@@ -94,7 +102,7 @@ export async function listRecentMedia(
 ): Promise<IgMedia[]> {
   const out: IgMedia[] = [];
   const u = graph(env, `${igUserId}/media`);
-  u.searchParams.set("fields", "id,caption,media_type,permalink,timestamp");
+  u.searchParams.set("fields", "id,caption,media_type,permalink,timestamp,media_url,thumbnail_url");
   u.searchParams.set("limit", "25");
   u.searchParams.set("access_token", accessToken);
   let next: string | undefined = u.toString();
@@ -107,4 +115,14 @@ export async function listRecentMedia(
     next = r.paging?.next;
   }
   return out;
+}
+
+/** 直近の投稿のサムネイルURLだけを取り直す（URLは期限付きのため） */
+export async function listRecentThumbnails(env: Bindings, accessToken: string, igUserId: string, limit = 50) {
+  const u = graph(env, `${igUserId}/media`);
+  u.searchParams.set("fields", "id,media_type,media_url,thumbnail_url");
+  u.searchParams.set("limit", String(limit));
+  u.searchParams.set("access_token", accessToken);
+  const r: { data: Pick<IgMedia, "id" | "media_type" | "media_url" | "thumbnail_url">[] } = await call(u.toString());
+  return r.data.map((m) => ({ id: m.id, thumbnail: thumbnailOf(m) }));
 }

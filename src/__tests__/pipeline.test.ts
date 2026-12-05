@@ -26,7 +26,7 @@ const notifyInfluencer = vi.mocked(webpush.notifyInfluencer);
 const PRODUCT = { hasProduct: true, brand: "ルミエール", productName: "クッションファンデ", variant: "21", category: "コスメ", keywords: [] };
 
 /** fetch をURLで振り分けるモック。呼ばれたURLを記録する */
-function mockFetch(routes: { rakuten?: unknown[]; media?: unknown[][] }) {
+function mockFetch(routes: { rakuten?: unknown[]; media?: unknown[][]; thumbs?: unknown[] }) {
   const calls: URL[] = [];
   let mediaPage = 0;
   vi.stubGlobal(
@@ -37,6 +37,9 @@ function mockFetch(routes: { rakuten?: unknown[]; media?: unknown[][] }) {
       if (u.hostname === "openapi.rakuten.co.jp") return Response.json({ Items: routes.rakuten ?? [] });
       if (u.pathname.endsWith("/me/assigned_instagram_accounts"))
         return Response.json({ data: [{ id: "ig_inf1", username: "inf1_ig", profile_picture_url: "https://cdn.example/a.jpg" }] });
+      // サムネイルの取り直し（captionを取らない呼び出し）
+      if (u.pathname.endsWith("/media") && !u.searchParams.get("fields")?.includes("caption"))
+        return Response.json({ data: routes.thumbs ?? [] });
       if (u.pathname.endsWith("/media")) return Response.json({ data: routes.media?.[mediaPage++] ?? [] });
       return new Response("not mocked", { status: 500 });
     }),
@@ -192,17 +195,30 @@ describe("syncInfluencer（取り込みと通知）", () => {
     expect(notifyInfluencer).not.toHaveBeenCalled();
   });
 
-  it("投稿はキャプションとリンクだけを保存する（画像は保存しない）", async () => {
+  it("投稿はキャプションとリンク、サムネイルのURLだけを保存する（画像は保存しない）", async () => {
     const { env, raw } = createEnv();
     seedInfluencer(raw);
-    mockFetch({ media: [[media(1)]] });
+    mockFetch({ media: [[{ ...media(1), media_url: "https://cdn.example/m1.jpg" }]] });
     await syncInfluencer(env, "inf1");
-    expect(raw.prepare("SELECT first_sentence, permalink FROM posts").get()).toEqual({
+    expect(raw.prepare("SELECT first_sentence, permalink, thumbnail_url FROM posts").get()).toEqual({
       first_sentence: "投稿1の一言目です。",
       permalink: "https://www.instagram.com/p/m1/",
+      thumbnail_url: "https://cdn.example/m1.jpg",
     });
     const cols = raw.prepare("PRAGMA table_info(posts)").all() as { name: string }[];
-    expect(cols.map((c) => c.name).filter((n) => /image|media_url|thumbnail/.test(n))).toEqual([]);
+    expect(cols.map((c) => c.name).filter((n) => /image|media_url|blob|key/.test(n))).toEqual([]);
+  });
+
+  it("期限付きのサムネイルURLは同期のたびに取り直す", async () => {
+    const { env, raw } = createEnv();
+    seedInfluencer(raw);
+    mockFetch({
+      media: [[{ ...media(1), media_url: "https://cdn.example/old.jpg" }], []],
+      thumbs: [{ id: "m1", media_type: "IMAGE", media_url: "https://cdn.example/new.jpg" }],
+    });
+    await syncInfluencer(env, "inf1");
+    await syncInfluencer(env, "inf1");
+    expect(raw.prepare("SELECT thumbnail_url FROM posts").get()).toEqual({ thumbnail_url: "https://cdn.example/new.jpg" });
   });
 });
 
@@ -215,6 +231,6 @@ describe("checkForNewPosts（ページを開いたときの新着確認）", () 
 
     expect(await checkForNewPosts(env, "inf1")).toBe(true);
     expect(await checkForNewPosts(env, "inf1")).toBe(false);
-    expect(calls.filter((u) => u.pathname.endsWith("/media"))).toHaveLength(1);
+    expect(calls.filter((u) => u.pathname.endsWith("/media") && u.searchParams.get("fields")?.includes("caption"))).toHaveLength(1);
   });
 });
