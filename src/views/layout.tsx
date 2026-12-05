@@ -6,6 +6,7 @@ import type { Child } from "hono/jsx";
  */
 const CSS = `
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-font-smoothing:antialiased}
 :root{--bg:#FFFFFF;--ink:#111111;--sub:#6B6B6B;--body:#444444;--line:#E5E5E5;--input:#DADADA;--panel:#F4F4F4;--ph:#E9E9E9;--on-ink:#FFFFFF}
 .theme-dark{--bg:#111111;--ink:#F5F5F5;--sub:#A3A3A3;--body:#D4D4D4;--line:#2A2A2A;--input:#3A3A3A;--panel:#1C1C1C;--ph:#262626;--on-ink:#111111}

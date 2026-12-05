@@ -123,7 +123,7 @@ export function HomePage(props: {
           <h2 class="h2">To review</h2>
           <a class="t13 sub" href="/admin/content?status=review">See all</a>
         </div>
-        {props.review.length === 0 && <p class="t14 sub" style="padding:14px 0">Nothing to review. Press Import posts to fetch new posts ({ago(props.lastSyncedAt).replace("synced", "last import")}).</p>}
+        {props.review.length === 0 && <p class="t14 sub" style="padding:14px 0">Nothing to review. New posts are checked when you open this page ({ago(props.lastSyncedAt).replace("synced", "last check")}).</p>}
         {props.review.slice(0, 5).map((r) => (
           <a class="list-row" href={`/admin/posts/${r.id}`}>
             <Thumb src={r.image_url} />
@@ -139,6 +139,7 @@ export function HomePage(props: {
           <button class="btn sm">Import posts</button>
         </form>
       </div>
+      <PushCard />
     </Shell>
   );
 }
@@ -472,5 +473,48 @@ document.querySelectorAll('input[name=theme]').forEach(function(r){r.addEventLis
         }}
       />
     </Shell>
+  );
+}
+
+/** ブラウザ通知のオン/オフ。新しい投稿を取り込むと、商品の確認をお願いする通知が届く */
+function PushCard() {
+  return (
+    <div class="panel stack" id="push" style="gap:10px">
+      <div class="h2">Notifications</div>
+      <p class="t14 sub" style="line-height:1.5" id="push-text">
+        Get a browser notification when a new post is imported, so you can check that the right product is linked.
+      </p>
+      <div class="row" style="gap:8px">
+        <button class="btn sm primary" type="button" id="push-on">Turn on</button>
+        <button class="btn sm" type="button" id="push-test" hidden>Send a test</button>
+        <button class="link-btn t13" type="button" id="push-off" hidden style="min-height:36px">Turn off</button>
+      </div>
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `(function(){
+var on=document.getElementById('push-on'),off=document.getElementById('push-off'),test=document.getElementById('push-test'),text=document.getElementById('push-text');
+function b64(s){s=s.replace(/-/g,'+').replace(/_/g,'/');var b=atob(s+'==='.slice((s.length+3)%4));return Uint8Array.from(b,function(c){return c.charCodeAt(0)})}
+function state(sub){on.hidden=!!sub;off.hidden=!sub;test.hidden=!sub;if(sub)text.textContent='Notifications are on for this browser.'}
+if(!('serviceWorker' in navigator)||!('PushManager' in window)){on.disabled=true;text.textContent='This browser does not support notifications. On iPhone, add this page to your Home Screen first.';return}
+navigator.serviceWorker.register('/sw.js').then(function(reg){return reg.pushManager.getSubscription()}).then(state);
+on.addEventListener('click',async function(){
+  on.disabled=true;
+  try{
+    if(await Notification.requestPermission()!=='granted'){text.textContent='Notifications are blocked. Allow them in your browser settings.';return}
+    var reg=await navigator.serviceWorker.ready;var k=await (await fetch('/api/push/key')).json();
+    var sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(k.publicKey)});
+    var r=await fetch('/api/push/subscribe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(sub)});
+    if(!r.ok)throw new Error('subscribe failed');state(sub);
+  }catch(e){text.textContent='Could not turn on notifications. Please try again.'}finally{on.disabled=false}
+});
+off.addEventListener('click',async function(){var reg=await navigator.serviceWorker.ready;var sub=await reg.pushManager.getSubscription();
+  if(sub){await fetch('/api/push/unsubscribe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe()}
+  state(null);text.textContent='Notifications are off.'});
+test.addEventListener('click',async function(){test.disabled=true;var r=await (await fetch('/api/push/test',{method:'POST'})).json();test.disabled=false;
+  text.textContent=r.sent?'Test sent. It should appear in a few seconds.':'Could not send. Turn notifications off and on again.'});
+})();`,
+        }}
+      />
+    </div>
   );
 }

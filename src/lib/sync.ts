@@ -2,6 +2,7 @@ import { resolveAffiliateAccounts, type ProductCandidate } from "./affiliate";
 import { extractFirstSentence, extractHashtags, extractMentions } from "./caption";
 import { newId, nowIso, type Bindings } from "./env";
 import { chooseCandidate, extractProduct, toQuery } from "./identify";
+import { notifyInfluencer } from "./webpush";
 import { getProfile, listRecentMedia, refreshToken, type IgMedia } from "./instagram";
 
 const CANDIDATES_PER_PROVIDER = 5;
@@ -46,9 +47,13 @@ export async function syncInfluencer(env: Bindings, influencerId: string): Promi
 
   // 初回は直近25件だけ取り込む
   const media = await listRecentMedia(env, account.access_token, account.ig_user_id, { knownIds, maxPages: knownIds.size ? 4 : 1 });
+  const newPostIds: string[] = [];
   for (const m of media.reverse()) {
     const postId = await importMedia(env, influencerId, m);
-    if (postId) await processPost(env, postId).catch((e) => markError(env, postId, e));
+    if (postId) {
+      newPostIds.push(postId);
+      await processPost(env, postId).catch((e) => markError(env, postId, e));
+    }
   }
   // 以前エラーになった投稿も再処理する
   const { results: retry } = await env.DB.prepare(
@@ -61,6 +66,7 @@ export async function syncInfluencer(env: Bindings, influencerId: string): Promi
   await env.DB.prepare("UPDATE instagram_accounts SET last_synced_at = ?1, last_sync_error = NULL WHERE influencer_id = ?2")
     .bind(nowIso(), influencerId)
     .run();
+  if (newPostIds.length) await notifyNewPosts(env, influencerId, newPostIds).catch((e) => console.error("notify", e));
   return media.length;
 }
 
@@ -188,4 +194,49 @@ export async function refreshExpiringTokens(env: Bindings, influencerId?: string
     }
   }
   return n;
+}
+
+/** 新しく取り込んだ投稿について、商品の結びつきを確認するようブラウザ通知を送る */
+export async function notifyNewPosts(env: Bindings, influencerId: string, postIds: string[]): Promise<number> {
+  if (postIds.length > 1) {
+    return notifyInfluencer(env, influencerId, {
+      title: `新しい投稿が${postIds.length}件あります`,
+      body: "リンクした商品が合っているか確認してください。",
+      url: "/admin/content",
+      tag: "new-posts",
+    });
+  }
+  const post = await env.DB.prepare(
+    `SELECT p.first_sentence,
+            (SELECT title FROM post_products pp WHERE pp.post_id = p.id ORDER BY pp.selected DESC, pp.rank LIMIT 1) AS product
+     FROM posts p WHERE p.id = ?1`,
+  )
+    .bind(postIds[0])
+    .first<{ first_sentence: string | null; product: string | null }>();
+  const line = (post?.first_sentence ?? "新しい投稿").slice(0, 40);
+  return notifyInfluencer(env, influencerId, {
+    title: "新しい投稿の商品を確認してください",
+    body: post?.product
+      ? `「${line}」に「${post.product.slice(0, 40)}」をリンクしました。合っていますか？`
+      : `「${line}」の商品が見つかりませんでした。商品を選んでください。`,
+    url: `/admin/posts/${postIds[0]}`,
+    tag: `post-${postIds[0]}`,
+  });
+}
+
+/** ページが開かれたときの新着チェック（定期実行の代わり）。前回から5分以内なら何もしない */
+export const CHECK_INTERVAL_MS = 5 * 60 * 1000;
+export async function checkForNewPosts(env: Bindings, influencerId: string): Promise<boolean> {
+  const since = new Date(Date.now() - CHECK_INTERVAL_MS).toISOString();
+  // 先に時刻を書き込んで「確認する権利」を取る。同時に開かれても1回だけ動く
+  const r = await env.DB.prepare(
+    "UPDATE instagram_accounts SET last_checked_at = ?1 WHERE influencer_id = ?2 AND (last_checked_at IS NULL OR last_checked_at < ?3)",
+  )
+    .bind(nowIso(), influencerId, since)
+    .run();
+  if (!r.meta.changes) return false;
+  await syncInfluencer(env, influencerId).catch(async (e) => {
+    await env.DB.prepare("UPDATE instagram_accounts SET last_sync_error = ?1 WHERE influencer_id = ?2").bind(errMsg(e), influencerId).run();
+  });
+  return true;
 }

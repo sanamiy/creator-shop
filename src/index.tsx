@@ -3,7 +3,8 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { newId, nowIso, type Bindings } from "./lib/env";
 import { authorizeUrl, exchangeCode, getProfile } from "./lib/instagram";
 import { clearSession, getSession, setSession } from "./lib/session";
-import { refreshExpiringTokens, syncInfluencer } from "./lib/sync";
+import { checkForNewPosts, notifyNewPosts, refreshExpiringTokens, syncInfluencer } from "./lib/sync";
+import { getVapid, notifyInfluencer } from "./lib/webpush";
 import {
   ContentPage,
   EarningsPage,
@@ -23,7 +24,7 @@ import type { Context } from "hono";
 const app = new Hono<{ Bindings: Bindings }>();
 
 // 公開URL /{handle} が既存のパスと衝突しないようにする
-const RESERVED = new Set(["admin", "auth", "img", "logout", "api", "static", "favicon.ico", "robots.txt"]);
+const RESERVED = new Set(["admin", "auth", "img", "logout", "api", "static", "sw.js", "favicon.ico", "robots.txt"]);
 const toHandle = (username: string) => {
   const h = username.toLowerCase();
   return RESERVED.has(h) ? `${h}-ig` : h;
@@ -146,6 +147,8 @@ app.get("/admin/connect", async (c) => {
 app.get("/admin", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
+  // 開かれたときに新着を確認（5分に1回まで。裏で動かし、見つかれば通知が届く）
+  c.executionCtx.waitUntil(checkForNewPosts(c.env, me.id));
   const [n, ig, aff, review] = await Promise.all([
     counts(c, me.id),
     igAccount(c, me.id),
@@ -314,6 +317,53 @@ app.post("/admin/website", async (c) => {
   return c.redirect("/admin/website?saved=1", 303);
 });
 
+// ---- ブラウザ通知（Web Push） ----
+
+/** 通知を受け取って表示し、クリックで確認画面を開く Service Worker */
+const SW = `self.addEventListener('push',function(e){var d={};try{d=e.data.json()}catch(_){d={title:'Creator Shoten',body:e.data&&e.data.text()}}
+e.waitUntil(self.registration.showNotification(d.title||'Creator Shoten',{body:d.body||'',tag:d.tag,data:{url:d.url||'/admin'}}))});
+self.addEventListener('notificationclick',function(e){e.notification.close();var u=new URL(e.notification.data.url,self.location.origin).href;
+e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(function(cs){for(var c of cs){if(c.url===u&&'focus' in c)return c.focus()}return clients.openWindow(u)}))});`;
+
+app.get("/sw.js", (c) => c.body(SW, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" }));
+
+app.get("/api/push/key", async (c) => c.json({ publicKey: (await getVapid(c.env)).publicKey }));
+
+app.post("/api/push/subscribe", async (c) => {
+  const s = await getSession(c);
+  if (!s) return c.json({ error: "unauthorized" }, 401);
+  const sub = await c.req.json<{ endpoint?: string; keys?: { p256dh?: string; auth?: string } }>();
+  if (!sub.endpoint?.startsWith("https://") || !sub.keys?.p256dh || !sub.keys?.auth) return c.json({ error: "invalid" }, 400);
+  await c.env.DB.prepare(
+    `INSERT INTO push_subscriptions (id, influencer_id, endpoint, p256dh, auth) VALUES (?1, ?2, ?3, ?4, ?5)
+     ON CONFLICT(endpoint) DO UPDATE SET influencer_id = excluded.influencer_id, p256dh = excluded.p256dh, auth = excluded.auth`,
+  )
+    .bind(newId(), s.influencerId, sub.endpoint, sub.keys.p256dh, sub.keys.auth)
+    .run();
+  return c.json({ ok: true });
+});
+
+app.post("/api/push/unsubscribe", async (c) => {
+  const s = await getSession(c);
+  if (!s) return c.json({ error: "unauthorized" }, 401);
+  const { endpoint } = await c.req.json<{ endpoint?: string }>();
+  await c.env.DB.prepare("DELETE FROM push_subscriptions WHERE influencer_id = ?1 AND endpoint = ?2").bind(s.influencerId, endpoint ?? "").run();
+  return c.json({ ok: true });
+});
+
+/** 動作確認用: 最新の投稿で確認通知を送る（投稿が無ければテスト文面） */
+app.post("/api/push/test", async (c) => {
+  const s = await getSession(c);
+  if (!s) return c.json({ error: "unauthorized" }, 401);
+  const latest = await c.env.DB.prepare("SELECT id FROM posts WHERE influencer_id = ?1 ORDER BY posted_at DESC LIMIT 1")
+    .bind(s.influencerId)
+    .first<{ id: string }>();
+  const sent = latest
+    ? await notifyNewPosts(c.env, s.influencerId, [latest.id])
+    : await notifyInfluencer(c.env, s.influencerId, { title: "通知はオンです", body: "新しい投稿を取り込むと、ここでお知らせします。", url: "/admin" });
+  return c.json({ sent });
+});
+
 // ---- 公開プロフィールページ ----
 
 app.get("/:handle", async (c) => {
@@ -327,6 +377,8 @@ app.get("/:handle", async (c) => {
     .bind(handle)
     .first<ProfileInfluencer & { id: string }>();
   if (!influencer) return c.notFound();
+  // 公開ページが開かれたときも新着を確認（5分に1回まで）
+  c.executionCtx.waitUntil(checkForNewPosts(c.env, influencer.id));
 
   const { results: posts } = await db
     .prepare(
