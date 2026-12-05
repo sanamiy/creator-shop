@@ -16,7 +16,7 @@ Instagramに投稿すると、キャプションの一言目から紹介商品�
 
 ## 技術スタック
 
-Cloudflare Workers（Hono）/ D1（データベース）/ Claude API（`claude-opus-5-5`）/ Instagram API with Instagram Login / 楽天ウェブサービス
+Cloudflare Workers（Hono）/ D1（データベース）/ Claude API（`claude-sonnet-5-5`）/ Instagram API（統合ログイン） / 楽天ウェブサービス
 
 ## セットアップ
 

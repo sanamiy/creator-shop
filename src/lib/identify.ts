@@ -9,7 +9,8 @@ import { z } from "zod";
 import type { ProductCandidate, ProductQuery } from "./affiliate/types";
 import type { Bindings } from "./env";
 
-const MODEL = "claude-opus-5-5";
+// キャプションの一言目から商品を読む軽い作業なので Sonnet で十分
+const MODEL = "claude-sonnet-5-5";
 // 安全分類で断られた場合はサーバー側で自動的に別モデルで再実行する
 const FALLBACK: { betas: Anthropic.Beta.AnthropicBeta[]; fallbacks: "default" } = {
   betas: ["server-side-fallback-2026-07-01"],
