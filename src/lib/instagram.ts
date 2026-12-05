@@ -1,12 +1,15 @@
 /**
- * Instagram API with Instagram Login のラッパー。
+ * Instagram API（統合ログイン / Unified Login）のラッパー。
+ * 2026年以降に作成したMetaアプリは「Instagramログイン」が使えず、
+ * ビジネス向けFacebookログインの設定（config_id）で認可する。
+ * 発行されるのはシステムユーザーアクセストークンで、期限なし。
  * 対象はプロアカウント（ビジネス/クリエイター）のみ。Facebookページは不要。
- * https://developers.facebook.com/documentation/instagram-platform/overview
  */
 import type { Bindings } from "./env";
 
-const GRAPH = "https://graph.instagram.com";
-export const INSTAGRAM_SCOPES = ["instagram_business_basic"];
+const GRAPH = "https://graph.facebook.com";
+/** システムユーザートークンは期限なし。DBの列を埋めるための遠い日付 */
+const NEVER = new Date("2099-12-31T00:00:00Z");
 
 export type IgMedia = {
   id: string;
@@ -41,65 +44,57 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const redirectUri = (env: Bindings) => `${env.APP_URL}/auth/instagram/callback`;
+const graph = (env: Bindings, path: string) => new URL(`${GRAPH}/${env.INSTAGRAM_API_VERSION}/${path}`);
 
 export function authorizeUrl(env: Bindings, state: string): string {
-  const u = new URL("https://www.instagram.com/oauth/authorize");
+  const u = new URL(`https://www.facebook.com/${env.INSTAGRAM_API_VERSION}/dialog/oauth`);
   u.searchParams.set("client_id", env.INSTAGRAM_APP_ID);
+  u.searchParams.set("config_id", env.INSTAGRAM_CONFIG_ID);
   u.searchParams.set("redirect_uri", redirectUri(env));
   u.searchParams.set("response_type", "code");
-  u.searchParams.set("scope", INSTAGRAM_SCOPES.join(","));
+  u.searchParams.set("override_default_response_type", "true");
   u.searchParams.set("state", state);
   return u.toString();
 }
 
-/** 認可コード → 短期トークン（1時間）→ 長期トークン（60日） */
+/** 認可コード → システムユーザーアクセストークン（期限なし） */
 export async function exchangeCode(env: Bindings, code: string): Promise<{ accessToken: string; expiresAt: Date }> {
-  const short = await call<{ access_token: string }>("https://api.instagram.com/oauth/access_token", {
-    method: "POST",
-    body: new URLSearchParams({
-      client_id: env.INSTAGRAM_APP_ID,
-      client_secret: env.INSTAGRAM_APP_SECRET,
-      grant_type: "authorization_code",
-      redirect_uri: redirectUri(env),
-      code,
-    }),
-  });
-  const u = new URL(`${GRAPH}/access_token`);
-  u.searchParams.set("grant_type", "ig_exchange_token");
+  const u = graph(env, "oauth/access_token");
+  u.searchParams.set("client_id", env.INSTAGRAM_APP_ID);
   u.searchParams.set("client_secret", env.INSTAGRAM_APP_SECRET);
-  u.searchParams.set("access_token", short.access_token);
-  const long = await call<{ access_token: string; expires_in: number }>(u.toString());
-  return { accessToken: long.access_token, expiresAt: new Date(Date.now() + long.expires_in * 1000) };
+  u.searchParams.set("redirect_uri", redirectUri(env));
+  u.searchParams.set("code", code);
+  const r = await call<{ access_token: string; expires_in?: number }>(u.toString());
+  const expiresAt = r.expires_in ? new Date(Date.now() + r.expires_in * 1000) : NEVER;
+  return { accessToken: r.access_token, expiresAt };
 }
 
-/** 長期トークンを更新（発行から24時間以上経過かつ期限内のトークンのみ可） */
+/** 統合ログインのトークンは期限がないので更新しない（期限付きで発行された場合に備えて形だけ残す） */
 export async function refreshToken(accessToken: string): Promise<{ accessToken: string; expiresAt: Date }> {
-  const u = new URL(`${GRAPH}/refresh_access_token`);
-  u.searchParams.set("grant_type", "ig_refresh_token");
-  u.searchParams.set("access_token", accessToken);
-  const r = await call<{ access_token: string; expires_in: number }>(u.toString());
-  return { accessToken: r.access_token, expiresAt: new Date(Date.now() + r.expires_in * 1000) };
+  return { accessToken, expiresAt: NEVER };
 }
 
+/** 認可されたInstagramアカウント（1件目）のプロフィール */
 export async function getProfile(env: Bindings, accessToken: string): Promise<IgProfile> {
-  const u = new URL(`${GRAPH}/${env.INSTAGRAM_API_VERSION}/me`);
-  u.searchParams.set("fields", "user_id,username,account_type,profile_picture_url,name");
+  const u = graph(env, "me/assigned_instagram_accounts");
+  u.searchParams.set("fields", "id,username,name,profile_picture_url");
   u.searchParams.set("access_token", accessToken);
-  return call<IgProfile>(u.toString());
+  const r = await call<{ data: { id: string; username: string; name?: string; profile_picture_url?: string }[] }>(u.toString());
+  const a = r.data?.[0];
+  if (!a) throw new InstagramError("Instagramアカウントが選択されていません", 400, r);
+  return { user_id: a.id, username: a.username, name: a.name, profile_picture_url: a.profile_picture_url };
 }
 
 /** 新しい順に投稿を取得。取り込み済み（knownIds）の投稿に当たったところで止める。 */
 export async function listRecentMedia(
   env: Bindings,
   accessToken: string,
+  igUserId: string,
   opts: { knownIds?: Set<string>; maxPages?: number } = {},
 ): Promise<IgMedia[]> {
   const out: IgMedia[] = [];
-  const u = new URL(`${GRAPH}/${env.INSTAGRAM_API_VERSION}/me/media`);
-  u.searchParams.set(
-    "fields",
-    "id,caption,media_type,permalink,timestamp",
-  );
+  const u = graph(env, `${igUserId}/media`);
+  u.searchParams.set("fields", "id,caption,media_type,permalink,timestamp");
   u.searchParams.set("limit", "25");
   u.searchParams.set("access_token", accessToken);
   let next: string | undefined = u.toString();

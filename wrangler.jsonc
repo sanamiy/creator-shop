@@ -5,12 +5,10 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
-  // 15分ごとに新着投稿を同期、毎日 03:00 JST（18:00 UTC）にInstagramトークンを更新
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "creator-shop",
-      // `npx wrangler d1 create creator-shop` で表示されたIDに置き換える
       "database_id": "9f9b6d28-1fb8-4d3a-afed-4549f516b55a",
       "migrations_dir": "migrations"
     }
@@ -18,9 +16,12 @@
   "vars": {
     "APP_URL": "https://creator-shop.sanami-53a.workers.dev",
     "INSTAGRAM_API_VERSION": "v24.0",
+    // Metaアプリ「クリエーターショップ」のアプリIDと、統合ログインの設定ID（どちらも公開されて問題ない値）
+    "INSTAGRAM_APP_ID": "1096814310047535",
+    "INSTAGRAM_CONFIG_ID": "1725411719374718",
     "RAKUTEN_ITEM_SEARCH_VERSION": "20220601"
   }
   // 秘密情報は `npx wrangler secret put <名前>` で登録（ローカルは .dev.vars）:
-  // INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, ANTHROPIC_API_KEY,
+  // INSTAGRAM_APP_SECRET, ANTHROPIC_API_KEY,
   // RAKUTEN_APPLICATION_ID, RAKUTEN_ACCESS_KEY, SESSION_SECRET
 }

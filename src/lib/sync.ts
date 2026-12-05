@@ -26,9 +26,9 @@ export async function syncAll(env: Bindings) {
 
 /** 1人分の新着投稿を取り込み、商品特定まで行う。取り込んだ件数を返す。 */
 export async function syncInfluencer(env: Bindings, influencerId: string): Promise<number> {
-  const account = await env.DB.prepare("SELECT access_token FROM instagram_accounts WHERE influencer_id = ?1")
+  const account = await env.DB.prepare("SELECT access_token, ig_user_id FROM instagram_accounts WHERE influencer_id = ?1")
     .bind(influencerId)
-    .first<{ access_token: string }>();
+    .first<{ access_token: string; ig_user_id: string }>();
   if (!account) throw new Error("Instagram未連携です");
 
   const { results: known } = await env.DB.prepare(
@@ -45,7 +45,7 @@ export async function syncInfluencer(env: Bindings, influencerId: string): Promi
   }
 
   // 初回は直近25件だけ取り込む
-  const media = await listRecentMedia(env, account.access_token, { knownIds, maxPages: knownIds.size ? 4 : 1 });
+  const media = await listRecentMedia(env, account.access_token, account.ig_user_id, { knownIds, maxPages: knownIds.size ? 4 : 1 });
   for (const m of media.reverse()) {
     const postId = await importMedia(env, influencerId, m);
     if (postId) await processPost(env, postId).catch((e) => markError(env, postId, e));

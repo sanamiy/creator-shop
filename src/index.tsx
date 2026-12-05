@@ -22,7 +22,6 @@ import type { Context } from "hono";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-const PRO_TYPES = new Set(["BUSINESS", "MEDIA_CREATOR"]);
 // 公開URL /{handle} が既存のパスと衝突しないようにする
 const RESERVED = new Set(["admin", "auth", "img", "logout", "api", "static", "favicon.ico", "robots.txt"]);
 const toHandle = (username: string) => {
@@ -49,10 +48,14 @@ app.get("/auth/instagram/callback", async (c) => {
   const code = c.req.query("code");
   if (!code || !expected || c.req.query("state") !== expected) return fail("連携の確認に失敗しました。もう一度お試しください");
 
-  const token = await exchangeCode(c.env, code.replace(/#_$/, ""));
-  const profile = await getProfile(c.env, token.accessToken);
-  if (profile.account_type && !PRO_TYPES.has(profile.account_type)) {
-    return fail("個人アカウントは連携できません。Instagramでクリエイターアカウントに切り替えてから、もう一度連携してください");
+  let token: Awaited<ReturnType<typeof exchangeCode>>;
+  let profile: Awaited<ReturnType<typeof getProfile>>;
+  try {
+    token = await exchangeCode(c.env, code.replace(/#_$/, ""));
+    profile = await getProfile(c.env, token.accessToken);
+  } catch (e) {
+    console.error("instagram callback", e);
+    return fail("Instagramアカウントを取得できませんでした。ビジネスまたはクリエイターアカウントを選んで、もう一度連携してください");
   }
 
   const db = c.env.DB;

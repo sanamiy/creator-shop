@@ -5,6 +5,8 @@ export type Bindings = {
   INSTAGRAM_API_VERSION: string;
   RAKUTEN_ITEM_SEARCH_VERSION: string;
   INSTAGRAM_APP_ID: string;
+  /** ビジネス向けFacebookログインの設定ID（統合ログイン） */
+  INSTAGRAM_CONFIG_ID: string;
   INSTAGRAM_APP_SECRET: string;
   ANTHROPIC_API_KEY: string;
   RAKUTEN_APPLICATION_ID?: string;

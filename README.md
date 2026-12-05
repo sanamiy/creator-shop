@@ -25,9 +25,10 @@ Cloudflare Workers（Hono）/ D1（データベース）/ Claude API（`claude-o
 4. `npm run db:migrate:remote`（ローカル開発は `npm run db:migrate:local`）
 5. シークレットを登録: `npx wrangler secret put INSTAGRAM_APP_ID` など（一覧は `wrangler.jsonc` の末尾。ローカルは `.dev.vars.example` を `.dev.vars` にコピー）
 6. `wrangler.jsonc` の `APP_URL` を本番URLにして `npm run deploy`
-7. [Meta for Developers](https://developers.facebook.com/) でアプリを作り、「Instagram API with Instagram Login」を追加
+7. Metaアプリ「クリエーターショップ」（ID 1096814310047535、ビジネスポートフォリオ Synome）作成済み。ユースケース「Instagramでメッセージとコンテンツを管理」→「API setup with Unified login」で設定ID 1725411719374718 を発行済み（新しいMetaアプリはInstagramログインが使えず、統合ログインになる）
    - リダイレクトURI: `${APP_URL}/auth/instagram/callback`
-   - 権限: `instagram_business_basic`
+   - トークンはシステムユーザーアクセストークン（期限なし）。APIは graph.facebook.com を使う
+   - アプリシークレットは `npx wrangler secret put INSTAGRAM_APP_SECRET` で登録
    - 自分以外のインフルエンサーに使ってもらうにはMetaのアプリ審査が必要
 8. [楽天ウェブサービス](https://webservice.rakuten.co.jp/) でアプリを登録し、applicationId と accessKey を取得
 
