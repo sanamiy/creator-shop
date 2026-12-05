@@ -17,7 +17,7 @@
     }
   ],
   "vars": {
-    "APP_URL": "http://localhost:8787",
+    "APP_URL": "https://creator-shop.sanami-53a.workers.dev",
     "INSTAGRAM_API_VERSION": "v24.0",
     "RAKUTEN_ITEM_SEARCH_VERSION": "20220601"
   }
