@@ -15,32 +15,34 @@ Instagramに投稿すると、キャプションの一言目から紹介商品�
 
 ## 技術スタック
 
-Next.js 16（App Router）/ Supabase（PostgreSQL・Storage）/ Vercel（ホスティング・Cron）/ Claude API（`claude-opus-5-5`）/ Instagram API with Instagram Login / 楽天ウェブサービス
+Cloudflare Workers（Hono）/ D1（データベース）/ R2（投稿画像）/ Cron Triggers（15分ごとの同期・毎日のトークン更新）/ Claude API（`claude-opus-5-5`）/ Instagram API with Instagram Login / 楽天ウェブサービス
 
 ## セットアップ
 
 1. `npm install`
-2. `.env.example` を `.env.local` にコピーして値を入れる
-3. Supabaseのプロジェクトを作り、`supabase/migrations/0001_init.sql` を実行する
-4. [Meta for Developers](https://developers.facebook.com/) でアプリを作り、「Instagram API with Instagram Login」を追加
-   - リダイレクトURI: `${APP_URL}/api/auth/instagram/callback`
+2. `npx wrangler login`（Cloudflareアカウントでログイン）
+3. `npx wrangler d1 create influencer-profile` を実行し、表示された `database_id` を `wrangler.jsonc` に書く
+4. `npx wrangler r2 bucket create influencer-profile-images`
+5. `npm run db:migrate:remote`（ローカル開発は `npm run db:migrate:local`）
+6. シークレットを登録: `npx wrangler secret put INSTAGRAM_APP_ID` など（一覧は `wrangler.jsonc` の末尾。ローカルは `.dev.vars.example` を `.dev.vars` にコピー）
+7. `wrangler.jsonc` の `APP_URL` を本番URLにして `npm run deploy`
+8. [Meta for Developers](https://developers.facebook.com/) でアプリを作り、「Instagram API with Instagram Login」を追加
+   - リダイレクトURI: `${APP_URL}/auth/instagram/callback`
    - 権限: `instagram_business_basic`
    - 自分以外のインフルエンサーに使ってもらうにはMetaのアプリ審査が必要
-5. [楽天ウェブサービス](https://webservice.rakuten.co.jp/) でアプリを登録し、applicationId と accessKey を取得（サーバーから呼ぶので接続元IPの登録が必要）
-6. `npm run dev` で起動し、`http://localhost:3000/admin` から連携
-7. 本番はVercelにデプロイ。`vercel.json` のCronが15分ごとの同期と毎日のトークン更新を実行する（`CRON_SECRET` を設定）
+9. [楽天ウェブサービス](https://webservice.rakuten.co.jp/) でアプリを登録し、applicationId と accessKey を取得
 
 ## アフィリエイトの扱い
 
-- 各社の規約上、運営のアフィリエイトリンクをインフルエンサーに再配布する形は認められていないため、既定ではインフルエンサー自身のID（管理画面で登録）でリンクを生成する
-- 代理店方式（もしもアフィリエイト等で運営がまとめて登録）にする場合は `affiliate_accounts` に `owner_type='platform'` の行を入れる。インフルエンサー自身のIDがあればそちらが優先される
+- 既定ではインフルエンサー自身の楽天アフィリエイトID（管理画面で登録）でリンクを生成する
+- 法人パートナー・代理店方式にする場合は `affiliate_accounts` に `owner_type='platform'` の行を入れる。インフルエンサー自身のIDがあればそちらが優先される
 - リンクはAPIが返したURLをそのまま使い、短縮やリダイレクトでの加工はしない
 - サービスを追加するときは `src/lib/affiliate/types.ts` の `AffiliateProvider` を実装し、`src/lib/affiliate/index.ts` に登録する
 
 ## 開発
 
 ```bash
-npm test        # 一言目の抽出などのユニットテスト
-npm run lint
-npm run build
+npm run dev         # http://localhost:8787
+npm test            # 一言目の抽出などのユニットテスト
+npm run typecheck
 ```

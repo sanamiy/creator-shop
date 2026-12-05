@@ -2,9 +2,9 @@
  * 楽天市場 商品検索API（2026年の新API: openapi.rakuten.co.jp）
  * - applicationId（UUID形式）はクエリ、accessKey（pk_〜）はHTTPヘッダで送る
  * - affiliateId を付けると各商品の affiliateUrl が返る
- * - 版番号は環境変数 RAKUTEN_ITEM_SEARCH_VERSION で切り替え可能
+ * - 版番号は RAKUTEN_ITEM_SEARCH_VERSION で切り替え可能
  */
-import { env } from "../env";
+import type { Bindings } from "../env";
 import type { AffiliateCredentials, AffiliateProvider, ProductCandidate, ProductQuery } from "./types";
 
 type RakutenItem = {
@@ -38,17 +38,15 @@ export const rakutenProvider: AffiliateProvider = {
   id: "rakuten",
   displayName: "楽天市場",
 
-  isConfigured(creds: AffiliateCredentials) {
-    return !!creds.affiliateId && !!env.rakutenApplicationId() && !!env.rakutenAccessKey();
+  isConfigured(env: Bindings, creds: AffiliateCredentials) {
+    return !!creds.affiliateId && !!env.RAKUTEN_APPLICATION_ID && !!env.RAKUTEN_ACCESS_KEY;
   },
 
-  async search(query: ProductQuery, creds: AffiliateCredentials, limit: number): Promise<ProductCandidate[]> {
+  async search(env: Bindings, query: ProductQuery, creds: AffiliateCredentials, limit: number): Promise<ProductCandidate[]> {
     const keyword = buildRakutenKeyword(query);
     if (!keyword) return [];
-    const u = new URL(
-      `https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/${env.rakutenSearchVersion()}`,
-    );
-    u.searchParams.set("applicationId", env.rakutenApplicationId()!);
+    const u = new URL(`https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/${env.RAKUTEN_ITEM_SEARCH_VERSION}`);
+    u.searchParams.set("applicationId", env.RAKUTEN_APPLICATION_ID!);
     u.searchParams.set("affiliateId", creds.affiliateId);
     u.searchParams.set("keyword", keyword);
     u.searchParams.set("hits", String(Math.min(Math.max(limit, 1), 30)));
@@ -56,7 +54,7 @@ export const rakutenProvider: AffiliateProvider = {
     u.searchParams.set("availability", "1");
     u.searchParams.set("format", "json");
     u.searchParams.set("formatVersion", "2");
-    const res = await fetch(u, { headers: { accessKey: env.rakutenAccessKey()! }, cache: "no-store" });
+    const res = await fetch(u, { headers: { accessKey: env.RAKUTEN_ACCESS_KEY! } });
     if (res.status === 404) return [];
     if (!res.ok) throw new Error(`楽天APIエラー ${res.status}: ${await res.text()}`);
     const body = (await res.json()) as { Items?: (RakutenItem | { Item: RakutenItem })[] };

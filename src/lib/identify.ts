@@ -7,6 +7,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import type { ProductCandidate, ProductQuery } from "./affiliate/types";
+import type { Bindings } from "./env";
 
 const MODEL = "claude-opus-5-5";
 // 安全分類で断られた場合はサーバー側で自動的に別モデルで再実行する
@@ -15,8 +16,7 @@ const FALLBACK: { betas: Anthropic.Beta.AnthropicBeta[]; fallbacks: "default" } 
   fallbacks: "default",
 };
 
-let client: Anthropic | undefined;
-const anthropic = () => (client ??= new Anthropic());
+const anthropic = (env: Bindings) => new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 
 const ExtractSchema = z.object({
   hasProduct: z.boolean().describe("一言目が特定の商品を紹介しているか"),
@@ -33,12 +33,12 @@ const EXTRACT_SYSTEM = `あなたはInstagram投稿のキャプションから�
 書かれていない情報を推測で補わないでください。わからない項目は null にします。
 商品の紹介でない投稿（日常・風景・告知のみなど）は hasProduct を false にします。`;
 
-export async function extractProduct(input: {
+export async function extractProduct(env: Bindings, input: {
   firstSentence: string;
   hashtags: string[];
   mentions: string[];
 }): Promise<Extracted | null> {
-  const res = await anthropic().beta.messages.parse({
+  const res = await anthropic(env).beta.messages.parse({
     model: MODEL,
     max_tokens: 2000,
     ...FALLBACK,
@@ -76,6 +76,7 @@ const ChooseSchema = z.object({
 });
 
 export async function chooseCandidate(
+  env: Bindings,
   firstSentence: string,
   extracted: Extracted,
   candidates: ProductCandidate[],
@@ -84,7 +85,7 @@ export async function chooseCandidate(
   const list = candidates
     .map((c, i) => `${i}. [${c.provider}] ${c.title}${c.price != null ? `（${c.price}円）` : ""}`)
     .join("\n");
-  const res = await anthropic().beta.messages.parse({
+  const res = await anthropic(env).beta.messages.parse({
     model: MODEL,
     max_tokens: 2000,
     ...FALLBACK,

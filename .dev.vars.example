@@ -1,0 +1,7 @@
+# `cp .dev.vars.example .dev.vars` してローカル開発用の値を入れる（.dev.vars はコミットしない）
+INSTAGRAM_APP_ID=
+INSTAGRAM_APP_SECRET=
+ANTHROPIC_API_KEY=
+RAKUTEN_APPLICATION_ID=
+RAKUTEN_ACCESS_KEY=
+SESSION_SECRET=

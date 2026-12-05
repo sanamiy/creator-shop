@@ -1,50 +1,61 @@
-/** 管理画面用の簡易セッション（HMAC署名付きCookie）。Instagram連携でログインする。 */
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { cookies } from "next/headers";
-import { env } from "./env";
+/** 管理画面用の簡易セッション（HMAC-SHA256署名付きCookie）。Instagram連携でログインする。 */
+import type { Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import type { Bindings } from "./env";
 
 const COOKIE = "ip_session";
 const MAX_AGE = 30 * 24 * 3600;
+const enc = new TextEncoder();
 
-function sign(value: string): string {
-  return createHmac("sha256", env.sessionSecret()).update(value).digest("base64url");
+const b64url = (buf: ArrayBuffer | Uint8Array) =>
+  btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+const fromB64url = (s: string) => atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+
+async function key(secret: string) {
+  return crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
-export function seal(payload: Record<string, unknown>): string {
-  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  return `${body}.${sign(body)}`;
+export async function seal(secret: string, payload: Record<string, unknown>): Promise<string> {
+  const body = b64url(enc.encode(JSON.stringify(payload)));
+  const sig = await crypto.subtle.sign("HMAC", await key(secret), enc.encode(body));
+  return `${body}.${b64url(sig)}`;
 }
 
-export function unseal<T>(token: string | undefined): T | null {
+export async function unseal<T>(secret: string, token: string | undefined): Promise<T | null> {
   if (!token) return null;
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
-  const expected = Buffer.from(sign(body));
-  const got = Buffer.from(sig);
-  if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
   try {
-    return JSON.parse(Buffer.from(body, "base64url").toString()) as T;
+    const sigBytes = Uint8Array.from(fromB64url(sig), (c) => c.charCodeAt(0));
+    const ok = await crypto.subtle.verify("HMAC", await key(secret), sigBytes, enc.encode(body));
+    if (!ok) return null;
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(fromB64url(body), (c) => c.charCodeAt(0)))) as T;
   } catch {
     return null;
   }
 }
 
-export async function setSession(influencerId: string) {
-  (await cookies()).set(COOKIE, seal({ influencerId, exp: Date.now() + MAX_AGE * 1000 }), {
+type Ctx = Context<{ Bindings: Bindings }>;
+
+export async function setSession(c: Ctx, influencerId: string) {
+  setCookie(c, COOKIE, await seal(c.env.SESSION_SECRET, { influencerId, exp: Date.now() + MAX_AGE * 1000 }), {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    secure: c.env.APP_URL.startsWith("https://"),
+    sameSite: "Lax",
     maxAge: MAX_AGE,
     path: "/",
   });
 }
 
-export async function getSession(): Promise<{ influencerId: string } | null> {
-  const s = unseal<{ influencerId: string; exp: number }>((await cookies()).get(COOKIE)?.value);
+export async function getSession(c: Ctx): Promise<{ influencerId: string } | null> {
+  const s = await unseal<{ influencerId: string; exp: number }>(c.env.SESSION_SECRET, getCookie(c, COOKIE));
   if (!s || s.exp < Date.now()) return null;
   return { influencerId: s.influencerId };
 }
 
-export async function clearSession() {
-  (await cookies()).delete(COOKIE);
+export function clearSession(c: Ctx) {
+  deleteCookie(c, COOKIE, { path: "/" });
 }
