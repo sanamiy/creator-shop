@@ -66,9 +66,15 @@ export function ConnectPage(props: { igUsername?: string | null; error?: string 
           </div>
         </div>
         <div class="stack" style="margin-top:auto;gap:12px">
-          <a class="btn primary lg" href={connected ? "/admin" : "/auth/instagram"}>
-            {connected ? "Analyze my posts" : "Connect Instagram"}
-          </a>
+          {connected ? (
+            <form action="/admin/sync" method="post" style="margin:0;display:flex">
+              <button class="btn primary lg">Import my posts</button>
+            </form>
+          ) : (
+            <a class="btn primary lg" href="/auth/instagram">
+              Connect Instagram
+            </a>
+          )}
           <div class="t12 sub" style="line-height:1.5;text-align:center">
             Only your own posts are read, and no photos or videos are copied. Nothing goes live until you approve it.
           </div>

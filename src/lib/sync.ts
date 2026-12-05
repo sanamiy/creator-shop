@@ -7,7 +7,7 @@ import { getProfile, listRecentMedia, refreshToken, type IgMedia } from "./insta
 const CANDIDATES_PER_PROVIDER = 5;
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** 連携済みの全アカウントを同期する（15分ごとのCron Triggerから呼ばれる） */
+/** 連携済みの全アカウントを同期する（今は未使用。自動取り込みに戻すときにCron Triggerから呼ぶ） */
 export async function syncAll(env: Bindings) {
   const { results } = await env.DB.prepare("SELECT influencer_id FROM instagram_accounts").all<{ influencer_id: string }>();
   const out: { influencerId: string; added: number; error?: string }[] = [];
@@ -165,13 +165,13 @@ export async function processPost(env: Bindings, postId: string): Promise<void> 
   });
 }
 
-/** 期限が10日以内に迫った長期トークンを更新する（毎日のCron Triggerから呼ばれる） */
-export async function refreshExpiringTokens(env: Bindings): Promise<number> {
+/** 期限が10日以内に迫った長期トークンを更新する（手動取り込みのときに呼ばれる） */
+export async function refreshExpiringTokens(env: Bindings, influencerId?: string): Promise<number> {
   const soon = new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString();
   const { results } = await env.DB.prepare(
-    "SELECT influencer_id, access_token FROM instagram_accounts WHERE token_expires_at < ?1",
+    "SELECT influencer_id, access_token FROM instagram_accounts WHERE token_expires_at < ?1 AND (?2 IS NULL OR influencer_id = ?2)",
   )
-    .bind(soon)
+    .bind(soon, influencerId ?? null)
     .all<{ influencer_id: string; access_token: string }>();
   let n = 0;
   for (const row of results) {

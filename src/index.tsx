@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { newId, nowIso, type Bindings } from "./lib/env";
 import { authorizeUrl, exchangeCode, getProfile } from "./lib/instagram";
 import { clearSession, getSession, setSession } from "./lib/session";
-import { refreshExpiringTokens, syncAll, syncInfluencer } from "./lib/sync";
+import { refreshExpiringTokens, syncInfluencer } from "./lib/sync";
 import {
   ContentPage,
   EarningsPage,
@@ -79,8 +79,7 @@ app.get("/auth/instagram/callback", async (c) => {
     .run();
 
   await setSession(c, influencerId);
-  // 初回の取り込みは裏で走らせる（失敗しても次のCronで再試行される）
-  c.executionCtx.waitUntil(syncInfluencer(c.env, influencerId).catch(() => {}));
+  // デモ版は自動取り込みをしない。連携画面の「Import my posts」で手動で取り込む
   return c.redirect("/admin/connect");
 });
 
@@ -163,7 +162,7 @@ app.get("/admin", async (c) => {
       lastSyncedAt={ig?.last_synced_at ?? null}
       syncError={ig?.last_sync_error ?? null}
       hasAffiliateId={!!aff}
-      flash={c.req.query("synced") ? "Sync finished." : undefined}
+      flash={c.req.query("synced") ? "Import finished." : undefined}
     />,
   );
 });
@@ -171,6 +170,8 @@ app.get("/admin", async (c) => {
 app.post("/admin/sync", async (c) => {
   const s = await getSession(c);
   if (!s) return toConnect(c);
+  // 手動取り込み。期限が近いトークンもここで更新する
+  await refreshExpiringTokens(c.env, s.influencerId);
   await syncInfluencer(c.env, s.influencerId);
   return c.redirect("/admin?synced=1", 303);
 });
@@ -350,11 +351,4 @@ app.get("/:handle", async (c) => {
   );
 });
 
-export default {
-  fetch: app.fetch,
-  /** Cron Triggers: 15分ごとに同期、毎日トークン更新（wrangler.jsonc の triggers） */
-  async scheduled(controller, env, ctx) {
-    if (controller.cron === "0 18 * * *") ctx.waitUntil(refreshExpiringTokens(env));
-    else ctx.waitUntil(syncAll(env));
-  },
-} satisfies ExportedHandler<Bindings>;
+export default app;

@@ -123,7 +123,7 @@ export function HomePage(props: {
           <h2 class="h2">To review</h2>
           <a class="t13 sub" href="/admin/content?status=review">See all</a>
         </div>
-        {props.review.length === 0 && <p class="t14 sub" style="padding:14px 0">Nothing to review. New posts are checked every 15 minutes ({ago(props.lastSyncedAt)}).</p>}
+        {props.review.length === 0 && <p class="t14 sub" style="padding:14px 0">Nothing to review. Press Import posts to fetch new posts ({ago(props.lastSyncedAt).replace("synced", "last import")}).</p>}
         {props.review.slice(0, 5).map((r) => (
           <a class="list-row" href={`/admin/posts/${r.id}`}>
             <Thumb src={r.image_url} />
@@ -136,7 +136,7 @@ export function HomePage(props: {
           </a>
         ))}
         <form action="/admin/sync" method="post" style="margin:16px 0 0">
-          <button class="btn sm">Sync now</button>
+          <button class="btn sm">Import posts</button>
         </form>
       </div>
     </Shell>
@@ -176,7 +176,7 @@ export function ContentPage(props: {
       <div class="stack" style="padding:0 20px;gap:4px">
         <h1 class="h1">Your posts</h1>
         <div class="t13 sub">
-          {props.total} imported · {props.live} live · {ago(props.lastSyncedAt)}
+          {props.total} imported · {props.live} live · {ago(props.lastSyncedAt).replace("synced", "last import")}
         </div>
       </div>
       <div class="stack hair" style="margin:0 20px">
@@ -223,7 +223,7 @@ export function ContentPage(props: {
         </div>
       ) : (
         <p class="t14 sub" style="padding:0 20px">
-          {showIg ? "No posts yet. Posts appear here after the next sync." : "This platform is coming soon."}
+          {showIg ? "No posts yet. Press Import posts on Home to fetch your latest posts." : "This platform is coming soon."}
         </p>
       )}
       <p class="t12 sub" style="padding:0 20px;line-height:1.5">
