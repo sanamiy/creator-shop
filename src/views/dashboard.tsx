@@ -113,8 +113,8 @@ export function HomePage(props: {
         <a class="list-row" href="/admin/website#affiliate" style="border-top:1px solid var(--line)">
           <Thumb />
           <div class="stack" style="gap:4px;min-width:0">
-            <div class="title">Add your Rakuten affiliate ID</div>
-            <div class="t13 sub">Needed before product links can be added</div>
+            <div class="title">Add your Amazon tracking ID</div>
+            <div class="t13 sub">Needed before product links can be added (Rakuten ID also works)</div>
           </div>
         </a>
       )}
@@ -241,9 +241,12 @@ export type ReviewCandidate = { id: string; title: string; price: number | null;
 export function PostReviewPage(props: {
   post: { id: string; first_sentence: string | null; caption: string | null; permalink: string | null; status: string; confidence: number | null; error: string | null; posted_at: string };
   candidates: ReviewCandidate[];
+  amazonEnabled?: boolean;
 }) {
   const p = props.post;
   const selected = props.candidates.filter((c) => c.selected).length;
+  const products = props.candidates.filter((c) => c.provider !== "amazon");
+  const amazon = props.candidates.find((c) => c.provider === "amazon");
   const statusLabel = { published: "Live", needs_review: "To review", hidden: "Hidden", error: "Error", pending: "Processing" }[p.status] ?? p.status;
   return (
     <Layout title="Review post · Creator Shoten">
@@ -278,10 +281,10 @@ export function PostReviewPage(props: {
           <div class="stack">
             <div class="between" style="margin-bottom:8px">
               <h2 class="h2">Products</h2>
-              <div class="t13 sub">{selected > 0 ? "1 confirmed" : `${props.candidates.length} found`}</div>
+              <div class="t13 sub">{selected > 0 ? `${selected} added` : `${props.candidates.length} found`}</div>
             </div>
             {props.candidates.length === 0 && <p class="t14 sub hair" style="padding:12px 0">No matching product was found for the first line.</p>}
-            {props.candidates.map((c) => (
+            {products.map((c) => (
               <form action={`/admin/posts/${p.id}`} method="post" class="row hair" style="gap:12px;padding:12px 0;margin:0">
                 <input type="hidden" name="productId" value={c.id} />
                 <Thumb src={c.image_url} w={48} h={48} />
@@ -299,6 +302,7 @@ export function PostReviewPage(props: {
                 )}
               </form>
             ))}
+            {props.amazonEnabled && <AmazonSearchLink postId={p.id} link={amazon} />}
           </div>
           <div class="row" style="gap:8px">
             <form action={`/admin/posts/${p.id}`} method="post" style="margin:0">
@@ -313,6 +317,37 @@ export function PostReviewPage(props: {
         </main>
       </div>
     </Layout>
+  );
+}
+
+/** Amazonの検索リンク: 検索する言葉を確認・修正し、付け外しする */
+function AmazonSearchLink(props: { postId: string; link?: ReviewCandidate }) {
+  const l = props.link;
+  return (
+    <div class="stack hair" style="gap:8px;padding:12px 0">
+      <div class="between">
+        <div class="t14" style="font-weight:500">Amazon search link</div>
+        {l &&
+          (l.selected ? (
+            <form action={`/admin/posts/${props.postId}`} method="post" style="margin:0">
+              <input type="hidden" name="action" value="remove" />
+              <input type="hidden" name="productId" value={l.id} />
+              <button class="btn sm" style="min-width:80px">Remove</button>
+            </form>
+          ) : (
+            <form action={`/admin/posts/${props.postId}`} method="post" style="margin:0">
+              <input type="hidden" name="productId" value={l.id} />
+              <button class="btn sm" style="min-width:80px">Add</button>
+            </form>
+          ))}
+      </div>
+      <form action={`/admin/posts/${props.postId}`} method="post" class="row" style="gap:8px;margin:0">
+        <input type="hidden" name="action" value="amazon_keyword" />
+        <input class="input" name="keyword" type="text" value={l?.title ?? ""} placeholder="Brand, product name, shade" aria-label="Amazon search words" style="flex:1" />
+        <button class="btn sm">Update</button>
+      </form>
+      <p class="t12 sub" style="line-height:1.5">The link opens Amazon search results for these words, with your tracking ID.</p>
+    </div>
   );
 }
 
@@ -375,7 +410,9 @@ export function WebsitePage(props: {
   siteUrl: string;
   counts: { live: number; picks: number };
   rakutenAffiliateId: string;
+  amazonTrackingId: string;
   flash?: string;
+  error?: string;
 }) {
   const themes = [
     { id: "light", label: "Light", swatch: "#FFFFFF", ink: "#111111" },
@@ -442,6 +479,15 @@ export function WebsitePage(props: {
         </div>
         <div class="stack" style="gap:12px" id="affiliate">
           <h2 class="h2">Affiliate</h2>
+          {props.error && <p class="notice err">{props.error}</p>}
+          <div class="field">
+            <label for="amazon-id">Amazon tracking ID</label>
+            <input class="input" id="amazon-id" name="amazonTrackingId" type="text" value={props.amazonTrackingId} placeholder="e.g. yourname-22" />
+          </div>
+          <p class="t12 sub" style="line-height:1.5">
+            Use your own Amazon Associates Japan ID. Posts get a link to Amazon search results for the product. Add your website URL ({shortUrl}) to your
+            Associates account first.
+          </p>
           <div class="field">
             <label for="rakuten-id">Rakuten affiliate ID</label>
             <input class="input" id="rakuten-id" name="rakutenAffiliateId" type="text" value={props.rakutenAffiliateId} placeholder="e.g. 1a2b3c4d.5e6f7a8b.1a2b3c4e.5e6f7a8c" />

@@ -1,12 +1,14 @@
 import type { Bindings } from "../env";
+import { amazonProvider } from "./amazon";
 import { rakutenProvider } from "./rakuten";
 import type { AffiliateCredentials, AffiliateProvider } from "./types";
 
 export * from "./types";
 
-/** 使えるアフィリエイトサービスの一覧。Amazon等はここに追加する。 */
+/** 使えるアフィリエイトサービスの一覧。新しいサービスはここに追加する。 */
 export const providers: Record<string, AffiliateProvider> = {
   [rakutenProvider.id]: rakutenProvider,
+  [amazonProvider.id]: amazonProvider,
 };
 
 /**

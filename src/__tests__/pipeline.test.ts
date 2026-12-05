@@ -16,7 +16,7 @@ vi.mock("../lib/webpush", async (orig) => {
 
 const identify = await import("../lib/identify");
 const webpush = await import("../lib/webpush");
-const { processPost, syncInfluencer, checkForNewPosts } = await import("../lib/sync");
+const { processPost, syncInfluencer, checkForNewPosts, refreshAmazonLinks } = await import("../lib/sync");
 const { resolveAffiliateAccounts } = await import("../lib/affiliate");
 
 const extractProduct = vi.mocked(identify.extractProduct);
@@ -137,6 +137,78 @@ describe("processPost（商品の特定と公開判定）", () => {
     await processPost(env, "p1");
 
     expect(raw.prepare("SELECT status FROM posts WHERE id = 'p1'").get()).toEqual({ status: "needs_review" });
+  });
+});
+
+const setAmazonTag = (raw: ReturnType<typeof createEnv>["raw"], tag: string | null, id = "inf1") => {
+  raw.prepare("DELETE FROM affiliate_accounts WHERE provider = 'amazon' AND influencer_id = ?").run(id);
+  if (tag) raw.prepare("INSERT INTO affiliate_accounts (id, provider, owner_type, influencer_id, credentials) VALUES (?, 'amazon', 'influencer', ?, ?)").run(`amz_${id}`, id, JSON.stringify({ trackingId: tag }));
+};
+const amazonRows = (raw: ReturnType<typeof createEnv>["raw"]) =>
+  raw.prepare("SELECT post_id, title, affiliate_url, selected FROM post_products WHERE provider = 'amazon' ORDER BY post_id").all();
+
+describe("Amazonの検索リンク（APIキー不要。本人のトラッキングID）", () => {
+  it("楽天が使えなくても、読み取った商品名でAmazonを検索するリンクを本人のIDで付け、確認待ちにする", async () => {
+    const { env, raw } = createEnv({ RAKUTEN_APPLICATION_ID: undefined, RAKUTEN_ACCESS_KEY: undefined });
+    seedInfluencer(raw);
+    setAmazonTag(raw, "mytag-22");
+    seedPost(raw, "p1", "inf1");
+    const calls = mockFetch({});
+    extractProduct.mockResolvedValue(PRODUCT);
+    chooseCandidate.mockResolvedValue({ index: -1, confidence: 0, reason: "候補なし" });
+
+    await processPost(env, "p1");
+
+    expect(amazonRows(raw)).toEqual([
+      { post_id: "p1", title: "ルミエール クッションファンデ 21", affiliate_url: "https://www.amazon.co.jp/s?k=%E3%83%AB%E3%83%9F%E3%82%A8%E3%83%BC%E3%83%AB+%E3%82%AF%E3%83%83%E3%82%B7%E3%83%A7%E3%83%B3%E3%83%95%E3%82%A1%E3%83%B3%E3%83%87+21&tag=mytag-22", selected: 1 },
+    ]);
+    // 本人が確認するまで公開しない
+    expect(raw.prepare("SELECT status FROM posts WHERE id = 'p1'").get()).toEqual({ status: "needs_review" });
+    expect(calls).toEqual([]);
+  });
+
+  it("楽天の候補と並ぶときは、AIの照合は楽天の候補だけで行い、Amazonリンクは別に付ける", async () => {
+    const { env, raw } = createEnv();
+    seedInfluencer(raw);
+    setAmazonTag(raw, "mytag-22");
+    seedPost(raw, "p1", "inf1");
+    mockFetch({ rakuten: [rakutenItem(1)] });
+    extractProduct.mockResolvedValue(PRODUCT);
+    chooseCandidate.mockResolvedValue({ index: 0, confidence: 0.95, reason: "一致" });
+
+    await processPost(env, "p1");
+
+    expect(chooseCandidate.mock.calls[0][3].map((c) => c.provider)).toEqual(["rakuten"]);
+    expect(raw.prepare("SELECT provider, selected FROM post_products WHERE post_id = 'p1' ORDER BY rank").all()).toEqual([
+      { provider: "rakuten", selected: 1 },
+      { provider: "amazon", selected: 1 },
+    ]);
+    expect(raw.prepare("SELECT status FROM posts WHERE id = 'p1'").get()).toEqual({ status: "published" });
+  });
+
+  it("IDを後から登録・変更・削除すると、取り込み済みの投稿のリンクも合わせる。公開済みの投稿は候補に入れるだけ", async () => {
+    const { env, raw } = createEnv();
+    seedInfluencer(raw);
+    seedPost(raw, "p1", "inf1", "needs_review");
+    seedPost(raw, "p2", "inf1", "published");
+    seedPost(raw, "p3", "inf1", "published", "週末は公園でのんびり。");
+    raw.prepare("UPDATE posts SET extracted = ? WHERE id IN ('p1', 'p2')").run(JSON.stringify(PRODUCT));
+    raw.prepare("UPDATE posts SET extracted = ? WHERE id = 'p3'").run(JSON.stringify({ ...PRODUCT, hasProduct: false }));
+
+    setAmazonTag(raw, "first-22");
+    await refreshAmazonLinks(env, "inf1");
+    expect(amazonRows(raw).map((r: any) => [r.post_id, r.selected, new URL(r.affiliate_url).searchParams.get("tag")])).toEqual([
+      ["p1", 1, "first-22"],
+      ["p2", 0, "first-22"],
+    ]);
+
+    setAmazonTag(raw, "second-22");
+    await refreshAmazonLinks(env, "inf1");
+    expect(amazonRows(raw).map((r: any) => new URL(r.affiliate_url).searchParams.get("tag"))).toEqual(["second-22", "second-22"]);
+
+    setAmazonTag(raw, null);
+    await refreshAmazonLinks(env, "inf1");
+    expect(amazonRows(raw)).toEqual([]);
   });
 });
 
