@@ -2,6 +2,7 @@
  * 画面とAPIの大事な振る舞い: ログイン必須、他人の投稿は触れない、確認→公開の流れ、公開ページのPR表記とリンク。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { seal, unseal } from "../lib/session";
 import { createEnv, executionCtx, seedInfluencer, seedPost, sessionCookie } from "./helpers";
 
 // ページを開いたときの新着確認は外部APIを呼ぶので、ここでは止める
@@ -48,18 +49,30 @@ describe("ログイン", () => {
     expect(res.status).toBe(303);
   });
 
-  it("Instagram連携は統合ログイン（config_id）で始まり、stateをCookieに保存する", async () => {
+  it("Instagram連携は統合ログイン（config_id）で始まり、署名付きのstateを渡す", async () => {
     const res = await t.req("/auth/instagram");
     const u = new URL(res.headers.get("location")!);
     expect(u.hostname).toBe("www.facebook.com");
     expect(u.searchParams.get("config_id")).toBe("cfg");
     expect(u.searchParams.get("redirect_uri")).toBe("https://example.test/auth/instagram/callback");
-    expect(res.headers.get("set-cookie")).toContain(`ig_oauth_state=${u.searchParams.get("state")}`);
+    expect(await unseal(t.env.SESSION_SECRET, u.searchParams.get("state")!)).toMatchObject({ n: expect.any(String) });
   });
 
-  it("stateが合わないコールバックは拒否する", async () => {
-    const res = await t.req("/auth/instagram/callback?code=x&state=wrong", { headers: { cookie: "ig_oauth_state=right" } });
-    expect(res.headers.get("location")).toMatch(/^\/admin\/connect\?error=/);
+  it("改ざん・期限切れのstateは拒否する", async () => {
+    const bad = await t.req("/auth/instagram/callback?code=x&state=wrong");
+    expect(decodeURIComponent(bad.headers.get("location")!)).toContain("連携の確認に失敗しました");
+    const expired = await seal(t.env.SESSION_SECRET, { n: "a", exp: Date.now() - 1 });
+    const old = await t.req(`/auth/instagram/callback?code=x&state=${encodeURIComponent(expired)}`);
+    expect(decodeURIComponent(old.headers.get("location")!)).toContain("連携の確認に失敗しました");
+  });
+
+  it("Cookieが届かない戻り方でも、正しいstateならトークン交換に進む", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 400 }));
+    const start = new URL((await t.req("/auth/instagram")).headers.get("location")!);
+    const res = await t.req(`/auth/instagram/callback?code=x&state=${encodeURIComponent(start.searchParams.get("state")!)}`);
+    expect(fetchMock).toHaveBeenCalled();
+    expect(decodeURIComponent(res.headers.get("location")!)).not.toContain("連携の確認に失敗しました");
+    fetchMock.mockRestore();
   });
 });
 

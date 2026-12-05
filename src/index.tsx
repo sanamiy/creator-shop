@@ -1,8 +1,7 @@
 import { Hono } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { newId, nowIso, type Bindings } from "./lib/env";
 import { authorizeUrl, exchangeCode, getProfile } from "./lib/instagram";
-import { clearSession, getSession, setSession } from "./lib/session";
+import { clearSession, getSession, seal, setSession, unseal } from "./lib/session";
 import { checkForNewPosts, notifyNewPosts, refreshExpiringTokens, syncInfluencer } from "./lib/sync";
 import { getVapid, notifyInfluencer } from "./lib/webpush";
 import {
@@ -34,20 +33,26 @@ app.get("/", (c) => c.html(<LandingPage />));
 
 // ---- Instagram連携（ログイン） ----
 
-app.get("/auth/instagram", (c) => {
-  const state = crypto.randomUUID();
-  setCookie(c, "ig_oauth_state", state, { httpOnly: true, sameSite: "Lax", maxAge: 600, path: "/" });
+// state は署名付き（SESSION_SECRET の HMAC と期限）。Cookie が届かない戻り方
+// （スマホで Facebook アプリが別のブラウザで戻す、別タブで連携を始め直した等）でも
+// 改ざんと期限切れだけは確実に弾けるよう、Cookie との一致は必須にしない。
+const OAUTH_STATE_TTL_MS = 30 * 60 * 1000;
+
+app.get("/auth/instagram", async (c) => {
+  const state = await seal(c.env.SESSION_SECRET, { n: crypto.randomUUID(), exp: Date.now() + OAUTH_STATE_TTL_MS });
   return c.redirect(authorizeUrl(c.env, state));
 });
 
 app.get("/auth/instagram/callback", async (c) => {
-  const expected = getCookie(c, "ig_oauth_state");
-  deleteCookie(c, "ig_oauth_state", { path: "/" });
   const fail = (reason: string) => c.redirect(`/admin/connect?error=${encodeURIComponent(reason)}`);
 
   if (c.req.query("error")) return fail("Instagramでの連携がキャンセルされました");
   const code = c.req.query("code");
-  if (!code || !expected || c.req.query("state") !== expected) return fail("連携の確認に失敗しました。もう一度お試しください");
+  const state = await unseal<{ n: string; exp: number }>(c.env.SESSION_SECRET, c.req.query("state"));
+  if (!code || !state || state.exp < Date.now()) {
+    console.warn("instagram callback rejected", { hasCode: !!code, stateValid: !!state, expired: !!state && state.exp < Date.now() });
+    return fail("連携の確認に失敗しました。もう一度お試しください");
+  }
 
   let token: Awaited<ReturnType<typeof exchangeCode>>;
   let profile: Awaited<ReturnType<typeof getProfile>>;
