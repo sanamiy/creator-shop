@@ -2,14 +2,23 @@ name: CI
 
 on:
   pull_request:
+  # マージキュー（組織のリポジトリに移したとき用）。キューが組んだコミットでテストする。
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
+
+# PR では新しい push が来たら古い実行を止める。main とキューは止めない。
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   test:
+    name: Typecheck and tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
