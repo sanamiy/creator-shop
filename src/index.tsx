@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { newId, nowIso, type Bindings } from "./lib/env";
-import { authorizeUrl, exchangeCode, getProfile } from "./lib/instagram";
+import { deleteByMetaUserId, deleteInfluencer, parseSignedRequest, recordDeletion } from "./lib/account";
+import { authorizeUrl, exchangeCode, getFacebookUserId, getProfile } from "./lib/instagram";
 import { clearSession, getSession, seal, setSession, unseal } from "./lib/session";
 import { checkForNewPosts, notifyNewPosts, refreshExpiringTokens, syncInfluencer } from "./lib/sync";
 import { getVapid, notifyInfluencer } from "./lib/webpush";
@@ -17,19 +18,36 @@ import {
   type ReviewItem,
 } from "./views/dashboard";
 import { ConnectPage } from "./views/onboarding";
+import { DataDeletionPage, PrivacyPage, TermsPage, type Lang } from "./views/legal";
+import { DeleteAccountPage } from "./views/account";
 import { LandingPage, ProfilePage, type ProfileInfluencer, type ProfileProduct } from "./views/site";
 import type { Context } from "hono";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
 // 公開URL /{handle} が既存のパスと衝突しないようにする
-const RESERVED = new Set(["admin", "auth", "img", "logout", "api", "static", "sw.js", "favicon.ico", "robots.txt"]);
+const RESERVED = new Set(["admin", "auth", "img", "logout", "api", "static", "sw.js", "favicon.ico", "robots.txt", "privacy", "terms", "data-deletion", "meta", "en"]);
 const toHandle = (username: string) => {
   const h = username.toLowerCase();
   return RESERVED.has(h) ? `${h}-ig` : h;
 };
 
 app.get("/", (c) => c.html(<LandingPage />));
+
+// ---- 規約・ポリシー（Metaのアプリ審査でも、この固定URLを登録する） ----
+
+const lang = (c: Context): Lang => (c.req.query("lang") === "en" ? "en" : "ja");
+app.get("/privacy", (c) => c.html(<PrivacyPage lang={lang(c)} />));
+app.get("/terms", (c) => c.html(<TermsPage lang={lang(c)} />));
+app.get("/data-deletion", async (c) => {
+  const code = c.req.query("code");
+  const status = code
+    ? await c.env.DB.prepare("SELECT code, deleted, requested_at FROM data_deletion_requests WHERE code = ?1")
+        .bind(code)
+        .first<{ code: string; deleted: number; requested_at: string }>()
+    : null;
+  return c.html(<DataDeletionPage lang={lang(c)} code={code} status={status} />);
+});
 
 // ---- Instagram連携（ログイン） ----
 
@@ -64,6 +82,7 @@ app.get("/auth/instagram/callback", async (c) => {
     return fail("Instagramアカウントを取得できませんでした。ビジネスまたはクリエイターアカウントを選んで、もう一度連携してください");
   }
 
+  const fbUserId = await getFacebookUserId(c.env, token.accessToken);
   const db = c.env.DB;
   const existing = await db
     .prepare("SELECT influencer_id FROM instagram_accounts WHERE ig_user_id = ?1")
@@ -79,12 +98,13 @@ app.get("/auth/instagram/callback", async (c) => {
   }
   await db
     .prepare(
-      `INSERT INTO instagram_accounts (influencer_id, ig_user_id, username, account_type, access_token, token_expires_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+      `INSERT INTO instagram_accounts (influencer_id, ig_user_id, username, account_type, access_token, token_expires_at, fb_user_id)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
        ON CONFLICT(influencer_id) DO UPDATE SET username = excluded.username, account_type = excluded.account_type,
-         access_token = excluded.access_token, token_expires_at = excluded.token_expires_at`,
+         access_token = excluded.access_token, token_expires_at = excluded.token_expires_at,
+         fb_user_id = COALESCE(excluded.fb_user_id, instagram_accounts.fb_user_id)`,
     )
-    .bind(influencerId, profile.user_id, profile.username, profile.account_type ?? null, token.accessToken, token.expiresAt.toISOString())
+    .bind(influencerId, profile.user_id, profile.username, profile.account_type ?? null, token.accessToken, token.expiresAt.toISOString(), fbUserId)
     .run();
 
   await setSession(c, influencerId);
@@ -96,6 +116,31 @@ app.get("/auth/instagram/callback", async (c) => {
 app.post("/logout", (c) => {
   clearSession(c);
   return c.redirect("/", 303);
+});
+
+// ---- Metaからのコールバック（データ削除・認証解除） ----
+
+/** signed_request を検証し、該当するアカウントを削除する */
+async function handleMetaCallback(c: Context<{ Bindings: Bindings }>, source: "meta_deletion" | "meta_deauthorize") {
+  const form = await c.req.formData().catch(() => null);
+  const data = await parseSignedRequest(c.env.INSTAGRAM_APP_SECRET, form?.get("signed_request")?.toString());
+  if (!data?.user_id) return null;
+  const deleted = await deleteByMetaUserId(c.env, String(data.user_id));
+  return recordDeletion(c.env, source, deleted);
+}
+
+// データ削除リクエスト: 削除してから、状況を確認できるURLと確認コードを返す（Metaの仕様）
+app.post("/meta/data-deletion", async (c) => {
+  const code = await handleMetaCallback(c, "meta_deletion");
+  if (!code) return c.json({ error: "invalid signed_request" }, 400);
+  return c.json({ url: `${c.env.APP_URL}/data-deletion?code=${code}`, confirmation_code: code });
+});
+
+// 認証解除: ユーザーがMeta側でアプリを外したら、トークンを含むデータをすべて削除する
+app.post("/meta/deauthorize", async (c) => {
+  const code = await handleMetaCallback(c, "meta_deauthorize");
+  if (!code) return c.json({ error: "invalid signed_request" }, 400);
+  return c.json({ ok: true });
 });
 
 // ---- 管理画面 ----
@@ -320,6 +365,23 @@ app.post("/admin/website", async (c) => {
   }
   await db.batch(stmts);
   return c.redirect("/admin/website?saved=1", 303);
+});
+
+// 連携解除とデータ削除（確認画面 → 実行）
+app.get("/admin/account", async (c) => {
+  const me = await loadMe(c);
+  return me ? c.html(<DeleteAccountPage me={me} />) : toConnect(c);
+});
+
+app.post("/admin/account/delete", async (c) => {
+  const s = await getSession(c);
+  if (!s) return toConnect(c);
+  const form = await c.req.formData();
+  if (form.get("confirm") !== "yes") return c.redirect("/admin/account", 303);
+  await deleteInfluencer(c.env, s.influencerId);
+  const code = await recordDeletion(c.env, "user", 1);
+  clearSession(c);
+  return c.redirect(`/data-deletion?code=${code}`, 303);
 });
 
 // ---- ブラウザ通知（Web Push） ----

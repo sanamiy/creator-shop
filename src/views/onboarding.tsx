@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 import { IconCheck, IconInstagram, IconTikTok, IconYouTube } from "./icons";
 import { Layout } from "./layout";
+import { LegalLinks } from "./legal";
 
 function PlatformRow(props: { icon: Child; name: string; right: Child }) {
   return (
@@ -76,8 +77,12 @@ export function ConnectPage(props: { igUsername?: string | null; error?: string 
             </a>
           )}
           <div class="t12 sub" style="line-height:1.5;text-align:center">
-            Only your own posts are read, and no photos or videos are copied. Nothing goes live until you approve it.
+            Only your own posts are read, and no photos or videos are copied. Confident matches go live automatically; you can hide any post.
           </div>
+          <div class="t12 sub" style="line-height:1.5;text-align:center">
+            By connecting, you agree to the <a href="/terms">利用規約</a> and <a href="/privacy">プライバシーポリシー</a>.
+          </div>
+          <LegalLinks />
         </div>
       </main>
     </Layout>

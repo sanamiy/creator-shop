@@ -93,6 +93,29 @@ export async function getProfile(env: Bindings, accessToken: string): Promise<Ig
   return { user_id: a.id, username: a.username, name: a.name, profile_picture_url: a.profile_picture_url };
 }
 
+/**
+ * ログインしたFacebookユーザーのアプリスコープID。Metaのデータ削除／認証解除コールバックで届くIDと突き合わせる。
+ * 取れなくても連携は続ける（null を返す）。
+ */
+export async function getFacebookUserId(env: Bindings, accessToken: string): Promise<string | null> {
+  try {
+    const u = graph(env, "me");
+    u.searchParams.set("fields", "id");
+    u.searchParams.set("access_token", accessToken);
+    const r = await call<{ id?: string }>(u.toString());
+    return r.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** アプリに与えた許可を取り消す（連携解除）。失敗したら例外 */
+export async function revokeAccess(env: Bindings, accessToken: string): Promise<void> {
+  const u = graph(env, "me/permissions");
+  u.searchParams.set("access_token", accessToken);
+  await call(u.toString(), { method: "DELETE" });
+}
+
 /** 新しい順に投稿を取得。取り込み済み（knownIds）の投稿に当たったところで止める。 */
 export async function listRecentMedia(
   env: Bindings,
