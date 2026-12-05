@@ -79,7 +79,8 @@ app.get("/auth/instagram/callback", async (c) => {
     .run();
 
   await setSession(c, influencerId);
-  // デモ版は自動取り込みをしない。連携画面の「Import my posts」で手動で取り込む
+  // 連携した直後に一度だけ裏で取り込む。それ以降は「Import posts」ボタンで手動
+  c.executionCtx.waitUntil(syncInfluencer(c.env, influencerId).catch(() => {}));
   return c.redirect("/admin/connect");
 });
 

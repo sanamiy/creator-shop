@@ -68,7 +68,7 @@ export function ConnectPage(props: { igUsername?: string | null; error?: string 
         <div class="stack" style="margin-top:auto;gap:12px">
           {connected ? (
             <form action="/admin/sync" method="post" style="margin:0;display:flex">
-              <button class="btn primary lg">Import my posts</button>
+              <button class="btn primary lg">Import latest posts</button>
             </form>
           ) : (
             <a class="btn primary lg" href="/auth/instagram">
