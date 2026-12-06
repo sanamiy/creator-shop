@@ -56,6 +56,10 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
               </div>
             </details>
             <div style="font-size:20px;font-weight:700;line-height:1.15;letter-spacing:-0.02em">{name}</div>
+            {/* 見に来る人が開く公開ページ。メニューの中だけだと見つけにくいので、名前の下にも出す */}
+            <a class="chip" href={`/${props.me.handle}`} target="_blank" rel="noopener" style="min-height:32px;font-size:13px">
+              View my page
+            </a>
           </div>
           <nav aria-label="Main" class="row" style="gap:18px;overflow-x:auto">
             {TABS.map((t) => (

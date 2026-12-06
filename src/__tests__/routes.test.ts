@@ -294,6 +294,8 @@ describe("通知をオンにする案内", () => {
       expect(html).toContain('aria-label="Main"');
       // 上は自分のサイト風（名前＋鉛筆）。サービス名のロゴは出さない
       expect(html).toContain("Name inf1");
+      // 公開ページを開くボタンが名前の下に見えている（メニューの中にもある）
+      expect(html.match(/href="\/inf1_handle" target="_blank"/g)?.length).toBe(2);
       expect(html).toMatch(/href="\/admin\/profile\?from=\w+" aria-label="Edit profile"/);
       expect(html).not.toContain('class="wordmark"');
     }
