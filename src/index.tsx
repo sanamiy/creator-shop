@@ -8,6 +8,8 @@ import { isValidRakutenAffiliateId } from "./lib/affiliate/rakuten";
 import { amazonTagFor, checkForNewPosts, notifyNewPosts, refreshAmazonLinks, refreshExpiringTokens, syncInfluencer } from "./lib/sync";
 import { getVapid, notifyInfluencer } from "./lib/webpush";
 import {
+  ConnectionsPage,
+  ProfileEditPage,
   ContentPage,
   EarningsPage,
   PostReviewPage,
@@ -203,9 +205,8 @@ app.get("/admin", async (c) => {
   // 開かれたときに新着を確認（5分に1回まで。裏で動かし、見つかれば通知が届く）
   c.executionCtx.waitUntil(checkForNewPosts(c.env, me.id));
   const platform = c.req.query("platform") ?? "all";
-  const [ig, aff, review, posts] = await Promise.all([
+  const [ig, review, posts] = await Promise.all([
     igAccount(c, me.id),
-    ownAffiliateIds(c, me.id),
     c.env.DB.prepare(
       `SELECT id, first_sentence, ${POST_IMAGE_SQL} AS image_url,
               (SELECT COUNT(*) FROM post_products pp WHERE pp.post_id = posts.id) AS candidates
@@ -226,7 +227,6 @@ app.get("/admin", async (c) => {
       review={review.results}
       lastSyncedAt={ig?.last_synced_at ?? null}
       syncError={ig?.last_sync_error ?? null}
-      hasAffiliateId={!!(aff.rakuten || aff.amazon)}
       flash={c.req.query("synced") ? "Import finished." : undefined}
       askPush={!!c.req.query("synced") || review.results.length > 0}
       posts={posts.results}
@@ -332,27 +332,52 @@ app.get("/admin/earnings", async (c) => {
 app.get("/admin/website", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
-  const aff = await ownAffiliateIds(c, me.id);
+  return c.html(<WebsitePage me={me} flash={c.req.query("saved") ? "Saved" : undefined} />);
+});
+
+// 連携一覧: Instagram・Amazon・楽天
+app.get("/admin/connections", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  const [ig, aff] = await Promise.all([igAccount(c, me.id), ownAffiliateIds(c, me.id)]);
   return c.html(
-    <WebsitePage
+    <ConnectionsPage
       me={me}
-      siteUrl={`${c.env.APP_URL}/${me.handle}`}
+      igUsername={ig?.username ?? null}
       affiliate={{ amazon: aff.amazon, rakuten: aff.rakuten }}
-      saved={aff}
       flash={c.req.query("saved") ? "Saved" : undefined}
     />,
   );
 });
 
-app.post("/admin/website", async (c) => {
+// プロフィール編集（鉛筆から）: 名前・自己紹介・テーマ
+app.get("/admin/profile", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  return c.html(<ProfileEditPage me={me} flash={c.req.query("saved") ? "Saved" : undefined} />);
+});
+
+app.post("/admin/profile", async (c) => {
   const s = await getSession(c);
   if (!s) return toConnect(c);
   const form = await c.req.formData();
   const text = (k: string, max: number) => String(form.get(k) ?? "").trim().slice(0, max);
   const theme = ["light", "dark", "paper"].includes(text("theme", 10)) ? text("theme", 10) : "light";
+  await c.env.DB.prepare("UPDATE influencers SET display_name = ?1, bio = ?2, theme = ?3 WHERE id = ?4")
+    .bind(text("displayName", 80) || null, text("bio", 300) || null, theme, s.influencerId)
+    .run();
+  return c.redirect("/admin/profile?saved=1", 303);
+});
+
+// アフィリエイトID（連携一覧で入れる）: Amazon のトラッキングID・楽天のアフィリエイトID
+app.post("/admin/affiliate", async (c) => {
+  const s = await getSession(c);
+  if (!s) return toConnect(c);
+  const form = await c.req.formData();
+  const text = (k: string, max: number) => String(form.get(k) ?? "").trim().slice(0, max);
   const affiliateId = text("rakutenAffiliateId", 100).replace(/\s+/g, "");
   const amazonTag = text("amazonTrackingId", 80).replace(/\s+/g, "");
-  // 保存済みのまま変えていないIDは確かめ直さない（ほかの欄だけ直したいときに止めない）
+  // 保存済みのまま変えていないIDは確かめ直さない（もう片方だけ直したいときに止めない）
   const current = await ownAffiliateIds(c, s.influencerId);
   const errors = {
     amazon: amazonTag && amazonTag !== current.amazon && !isValidAmazonTag(amazonTag) ? "This doesn't look like a tracking ID. It ends with -22, like yourname-22." : undefined,
@@ -365,13 +390,11 @@ app.post("/admin/website", async (c) => {
     // 何も保存せず、入力した内容をそのまま残して画面を出し直す
     const me = await loadMe(c);
     if (!me) return toConnect(c);
-    const theme = ["light", "dark", "paper"].includes(text("theme", 10)) ? text("theme", 10) : me.theme;
     return c.html(
-      <WebsitePage
-        me={{ ...me, display_name: text("displayName", 80) || null, bio: text("bio", 300) || null, theme }}
-        siteUrl={`${c.env.APP_URL}/${me.handle}`}
+      <ConnectionsPage
+        me={me}
+        igUsername={(await igAccount(c, me.id))?.username ?? null}
         affiliate={{ amazon: amazonTag, rakuten: affiliateId }}
-        saved={current}
         errors={errors}
       />,
       400,
@@ -392,19 +415,10 @@ app.post("/admin/website", async (c) => {
         ]
       : []),
   ];
-  await db.batch([
-    db.prepare("UPDATE influencers SET display_name = ?1, bio = ?2, theme = ?3 WHERE id = ?4").bind(
-      text("displayName", 80) || null,
-      text("bio", 300) || null,
-      theme,
-      s.influencerId,
-    ),
-    ...setOwnId("rakuten", affiliateId ? { affiliateId } : null),
-    ...setOwnId("amazon", amazonTag ? { trackingId: amazonTag } : null),
-  ]);
+  await db.batch([...setOwnId("rakuten", affiliateId ? { affiliateId } : null), ...setOwnId("amazon", amazonTag ? { trackingId: amazonTag } : null)]);
   // AmazonのIDが変わったら、取り込み済みの投稿のAmazonリンクも合わせる
   if (before || amazonTag) await refreshAmazonLinks(c.env, s.influencerId);
-  return c.redirect("/admin/website?saved=1", 303);
+  return c.redirect("/admin/connections?saved=1", 303);
 });
 
 // 連携解除とデータ削除（確認画面 → 実行）

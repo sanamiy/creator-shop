@@ -159,16 +159,15 @@ describe("公開ページ", () => {
 });
 
 describe("アフィリエイトID（Amazon・楽天）", () => {
-  const save = (data: Record<string, string>) => t.req("/admin/website", { ...t.form({ displayName: "A", ...data }), as: "inf1" });
+  const save = (data: Record<string, string>) => t.req("/admin/affiliate", { ...t.form(data), as: "inf1" });
   const count = () => t.raw.prepare("SELECT COUNT(*) AS n FROM affiliate_accounts WHERE provider='amazon'").get();
 
   it("形が違うIDは保存せず、入力した内容を残して欄ごとにエラーを出す", async () => {
-    const res = await save({ displayName: "新しい名前", amazonTrackingId: "not-an-id", rakutenAffiliateId: "abc" });
+    const res = await save({ amazonTrackingId: "not-an-id", rakutenAffiliateId: "abc" });
     expect(res.status).toBe(400);
     const html = await res.text();
     expect(html).toContain('value="not-an-id"');
     expect(html).toContain('value="abc"');
-    expect(html).toContain('value="新しい名前"');
     expect(html).toContain("It ends with -22");
     expect(html).toContain("four groups of 8");
     expect(count()).toEqual({ n: 0 });
@@ -176,14 +175,14 @@ describe("アフィリエイトID（Amazon・楽天）", () => {
     expect(t.raw.prepare("SELECT credentials FROM affiliate_accounts WHERE provider='rakuten' AND influencer_id='inf1'").get()).toEqual({ credentials: JSON.stringify({ affiliateId: "own-inf1" }) });
   });
 
-  it("保存済みのまま変えていないIDは、ほかの欄の保存を止めない", async () => {
-    const res = await save({ displayName: "B", rakutenAffiliateId: "own-inf1" });
-    expect(res.headers.get("location")).toBe("/admin/website?saved=1");
+  it("保存済みのまま変えていないIDは、もう片方の保存を止めない", async () => {
+    const res = await save({ amazonTrackingId: "mytag-22", rakutenAffiliateId: "own-inf1" });
+    expect(res.headers.get("location")).toBe("/admin/connections?saved=1");
   });
 
   it("本人のIDだけを保存し、保存済みの印を出す", async () => {
     const res = await save({ amazonTrackingId: " mytag-22 ", rakutenAffiliateId: "0ea62065.34400275.0ea62066.204f04c0" });
-    expect(res.headers.get("location")).toBe("/admin/website?saved=1");
+    expect(res.headers.get("location")).toBe("/admin/connections?saved=1");
     expect(t.raw.prepare("SELECT provider, owner_type, influencer_id, credentials FROM affiliate_accounts WHERE influencer_id = 'inf1' ORDER BY provider").all()).toEqual([
       { provider: "amazon", owner_type: "influencer", influencer_id: "inf1", credentials: JSON.stringify({ trackingId: "mytag-22" }) },
       {
@@ -193,9 +192,41 @@ describe("アフィリエイトID（Amazon・楽天）", () => {
         credentials: JSON.stringify({ affiliateId: "0ea62065.34400275.0ea62066.204f04c0" }),
       },
     ]);
-    const html = await (await t.req("/admin/website?saved=1", { as: "inf1" })).text();
-    expect(html.match(/✓ Added/g)?.length).toBe(2);
+    const html = await (await t.req("/admin/connections?saved=1", { as: "inf1" })).text();
+    expect(html).toContain('value="mytag-22"');
+    expect(html).toContain('value="0ea62065.34400275.0ea62066.204f04c0"');
     expect(html).toContain('class="toast"');
+  });
+
+  it("入力欄は連携一覧だけにあり、設定と Insights には出さない。Content に「Add your affiliate ID」は出さない", async () => {
+    const conn = await (await t.req("/admin/connections", { as: "inf1" })).text();
+    expect(conn).toContain('name="amazonTrackingId"');
+    expect(conn).toContain("@inf1_ig");
+    expect(await (await t.req("/admin", { as: "inf1" })).text()).toMatch(/href="\/admin\/connections"[^>]*>Connections</);
+    expect(conn).toMatch(/aria-current="page"[^>]*>Connections</);
+    expect(await (await t.req("/admin/website", { as: "inf1" })).text()).not.toContain('name="amazonTrackingId"');
+    expect(await (await t.req("/admin/earnings", { as: "inf1" })).text()).not.toContain('name="amazonTrackingId"');
+    t.raw.prepare("DELETE FROM affiliate_accounts").run();
+    expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain("Add your affiliate ID");
+  });
+
+  it("鉛筆の先はプロフィール（名前・自己紹介・テーマ）だけ。通知とデータ削除はメニューの Settings に", async () => {
+    const profile = await (await t.req("/admin/profile", { as: "inf1" })).text();
+    expect(profile).toContain('name="displayName"');
+    expect(profile).toContain('name="theme"');
+    expect(profile).not.toContain('id="push-switch"');
+    expect(profile).not.toContain('href="/admin/account"');
+    const settings = await (await t.req("/admin/website", { as: "inf1" })).text();
+    expect(settings).not.toContain('name="displayName"');
+    expect(settings).toContain('id="push-switch"');
+    expect(settings).toContain('href="/admin/account"');
+  });
+
+  it("プロフィール（名前・自己紹介・テーマ）を保存してもIDは消えない", async () => {
+    const res = await t.req("/admin/profile", { ...t.form({ displayName: "新しい名前", bio: "", theme: "dark" }), as: "inf1" });
+    expect(res.headers.get("location")).toBe("/admin/profile?saved=1");
+    expect(t.raw.prepare("SELECT display_name, theme FROM influencers WHERE id='inf1'").get()).toEqual({ display_name: "新しい名前", theme: "dark" });
+    expect(t.raw.prepare("SELECT credentials FROM affiliate_accounts WHERE provider='rakuten' AND influencer_id='inf1'").get()).toEqual({ credentials: JSON.stringify({ affiliateId: "own-inf1" }) });
   });
 
   it("空にすると消える", async () => {
@@ -247,7 +278,7 @@ describe("通知をオンにする案内", () => {
       expect(html).toContain('aria-label="Main"');
       // 上は自分のサイト風（名前＋鉛筆）。サービス名のロゴは出さない
       expect(html).toContain("Name inf1");
-      expect(html).toContain('href="/admin/website#profile" aria-label="Edit my page"');
+      expect(html).toContain('href="/admin/profile" aria-label="Edit profile"');
       expect(html).not.toContain('class="wordmark"');
     }
     expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain("Your posts");
