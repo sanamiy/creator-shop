@@ -177,12 +177,12 @@ describe("アフィリエイトID（Amazon・楽天）", () => {
 
   it("保存済みのまま変えていないIDは、もう片方の保存を止めない", async () => {
     const res = await save({ amazonTrackingId: "mytag-22", rakutenAffiliateId: "own-inf1" });
-    expect(res.headers.get("location")).toBe("/admin/earnings?saved=1#affiliate");
+    expect(res.headers.get("location")).toBe("/admin/connections?saved=1");
   });
 
   it("本人のIDだけを保存し、保存済みの印を出す", async () => {
     const res = await save({ amazonTrackingId: " mytag-22 ", rakutenAffiliateId: "0ea62065.34400275.0ea62066.204f04c0" });
-    expect(res.headers.get("location")).toBe("/admin/earnings?saved=1#affiliate");
+    expect(res.headers.get("location")).toBe("/admin/connections?saved=1");
     expect(t.raw.prepare("SELECT provider, owner_type, influencer_id, credentials FROM affiliate_accounts WHERE influencer_id = 'inf1' ORDER BY provider").all()).toEqual([
       { provider: "amazon", owner_type: "influencer", influencer_id: "inf1", credentials: JSON.stringify({ trackingId: "mytag-22" }) },
       {
@@ -192,14 +192,20 @@ describe("アフィリエイトID（Amazon・楽天）", () => {
         credentials: JSON.stringify({ affiliateId: "0ea62065.34400275.0ea62066.204f04c0" }),
       },
     ]);
-    const html = await (await t.req("/admin/earnings?saved=1", { as: "inf1" })).text();
-    expect(html.match(/✓ Added/g)?.length).toBe(2);
+    const html = await (await t.req("/admin/connections?saved=1", { as: "inf1" })).text();
+    expect(html).toContain('value="mytag-22"');
+    expect(html).toContain('value="0ea62065.34400275.0ea62066.204f04c0"');
     expect(html).toContain('class="toast"');
   });
 
-  it("入力欄は Insights だけにあり、設定には出さない。Content に「Add your affiliate ID」は出さない", async () => {
-    expect(await (await t.req("/admin/earnings", { as: "inf1" })).text()).toContain('name="amazonTrackingId"');
+  it("入力欄は連携一覧だけにあり、設定と Insights には出さない。Content に「Add your affiliate ID」は出さない", async () => {
+    const conn = await (await t.req("/admin/connections", { as: "inf1" })).text();
+    expect(conn).toContain('name="amazonTrackingId"');
+    expect(conn).toContain("@inf1_ig");
+    expect(await (await t.req("/admin", { as: "inf1" })).text()).toMatch(/href="\/admin\/connections"[^>]*>Connections</);
+    expect(conn).toMatch(/aria-current="page"[^>]*>Connections</);
     expect(await (await t.req("/admin/website", { as: "inf1" })).text()).not.toContain('name="amazonTrackingId"');
+    expect(await (await t.req("/admin/earnings", { as: "inf1" })).text()).not.toContain('name="amazonTrackingId"');
     t.raw.prepare("DELETE FROM affiliate_accounts").run();
     expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain("Add your affiliate ID");
   });

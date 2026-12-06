@@ -3,11 +3,12 @@ import { IconChevronLeft, IconChevronRight, IconPencil, IconPlay, IconTag } from
 import { Layout } from "./layout";
 import { LegalLinks } from "./legal";
 
-/** タブは「Content（ページに出す投稿とリンクの編集）」と「Insights（数字）」の2つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
-export type Tab = "content" | "earnings" | "website";
+/** タブは「Content（ページに出す投稿とリンクの編集）」「Insights（数字）」「Connections（Instagram・Amazon・楽天）」の3つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
+export type Tab = "content" | "earnings" | "connections" | "website";
 const TABS: { id: Tab; label: string; href: string }[] = [
   { id: "content", label: "Content", href: "/admin" },
   { id: "earnings", label: "Insights", href: "/admin/earnings" },
+  { id: "connections", label: "Connections", href: "/admin/connections" },
 ];
 
 export type Me = { handle: string; display_name: string | null; avatar_url: string | null };
@@ -325,21 +326,10 @@ function AmazonSearchLink(props: { postId: string; link?: ReviewCandidate }) {
 
 // ---------- 6. Earnings（見た目のみ） ----------
 
-/** Insights: 数字を見るページ（投稿・公開中・商品リンクの数と、収益）。収益の元になるアフィリエイトIDもここで入れる */
-export function EarningsPage(props: {
-  me: Me;
-  counts: { posts: number; live: number; picks: number };
-  siteUrl: string;
-  /** 入力欄に出す値（入力エラーのときは打った内容） */
-  affiliate: { amazon: string; rakuten: string };
-  /** 保存済みの値（「Added」の表示に使う） */
-  saved: { amazon: string; rakuten: string };
-  errors?: { amazon?: string; rakuten?: string };
-  flash?: string;
-}) {
-  const shortUrl = props.siteUrl.replace(/^https?:\/\//, "");
+/** Insights: 数字を見るページ（投稿・公開中・商品リンクの数と、収益） */
+export function EarningsPage(props: { me: Me; counts: { posts: number; live: number; picks: number } }) {
   return (
-    <Shell tab="earnings" me={props.me} title="Insights" flash={props.flash}>
+    <Shell tab="earnings" me={props.me} title="Insights">
       <div class="stats">
         <div>
           <div class="v">{props.counts.posts.toLocaleString()}</div>
@@ -375,60 +365,22 @@ export function EarningsPage(props: {
           Open Rakuten Affiliate
         </a>
       </div>
-      <form action="/admin/affiliate" method="post" class="stack" style="gap:16px;margin:0" id="affiliate">
-        <div class="stack" style="gap:4px">
-          <h2 class="h2">Affiliate IDs</h2>
-          <p class="t13 sub" style="line-height:1.5">Links on your page use your own IDs, so commission goes to you. Add one or both.</p>
-        </div>
-        <AffiliateField
-          id="amazon-id"
-          name="amazonTrackingId"
-          label="Amazon tracking ID"
-          value={props.affiliate.amazon}
-          added={!!props.saved.amazon && props.saved.amazon === props.affiliate.amazon}
-          placeholder="yourname-22"
-          error={props.errors?.amazon}
-          hint={`Find it at the top right of Amazon Associates. Also add ${shortUrl} to your Associates website list.`}
-          link={{ href: "https://affiliate.amazon.co.jp/", label: "Open Amazon Associates" }}
-        />
-        <AffiliateField
-          id="rakuten-id"
-          name="rakutenAffiliateId"
-          label="Rakuten affiliate ID"
-          value={props.affiliate.rakuten}
-          added={!!props.saved.rakuten && props.saved.rakuten === props.affiliate.rakuten}
-          placeholder="0ea62065.34400275.0ea62066.204f04c0"
-          error={props.errors?.rakuten}
-          hint="Find it under Affiliate ID on Rakuten Web Service."
-          link={{ href: "https://webservice.rakuten.co.jp/", label: "Open Rakuten Web Service" }}
-        />
-        <button class="btn primary lg">Save</button>
-      </form>
     </Shell>
   );
 }
 
 // ---------- 7. Website ----------
 
-/** アフィリエイトIDの入力欄（Amazon・楽天で同じ形）。ラベル、保存済みの印、入力欄、エラー、見つけ方 */
-function AffiliateField(props: {
-  id: string;
-  name: string;
-  label: string;
-  value: string;
-  added: boolean;
-  placeholder: string;
-  error?: string;
-  hint: string;
-  link: { href: string; label: string };
-}) {
-  const hintId = `${props.id}-hint`;
+/** アフィリエイトIDの入力欄（Amazon・楽天で同じ形）。ラベルと「Find it」のリンク、入力欄、形が違うときだけエラー */
+function AffiliateField(props: { id: string; name: string; label: string; value: string; placeholder: string; error?: string; link: string }) {
   const errId = `${props.id}-err`;
   return (
     <div class="field">
       <div class="row" style="justify-content:space-between;gap:8px">
         <label for={props.id}>{props.label}</label>
-        {props.added && !props.error && <span class="t12 ok">✓ Added</span>}
+        <a class="t12 sub" href={props.link} target="_blank" rel="noopener noreferrer">
+          Find it
+        </a>
       </div>
       <input
         class={`input${props.error ? " bad" : ""}`}
@@ -441,24 +393,71 @@ function AffiliateField(props: {
         autocapitalize="off"
         spellcheck={false}
         aria-invalid={props.error ? "true" : undefined}
-        aria-describedby={props.error ? `${errId} ${hintId}` : hintId}
+        aria-describedby={props.error ? errId : undefined}
       />
       {props.error && (
         <p class="t12 err-text" id={errId}>
           {props.error}
         </p>
       )}
-      <p class="t12 sub" id={hintId} style="line-height:1.5">
-        {props.hint}{" "}
-        <a href={props.link.href} target="_blank" rel="noopener noreferrer" style="color:var(--ink);font-weight:500">
-          {props.link.label}
-        </a>
-      </p>
     </div>
   );
 }
 
-/** 設定: 名前・自己紹介・テーマ（鉛筆から）、通知、言語、連携解除。アフィリエイトIDは Insights に置く */
+/** 連携一覧（Connections タブ）: Instagram・Amazon・楽天を1行ずつ。Amazon・楽天はここでIDを入れる */
+export function ConnectionsPage(props: {
+  me: Me;
+  igUsername: string | null;
+  /** 入力欄に出す値（入力エラーのときは打った内容） */
+  affiliate: { amazon: string; rakuten: string };
+  errors?: { amazon?: string; rakuten?: string };
+  flash?: string;
+}) {
+  return (
+    <Shell tab="connections" me={props.me} title="Connections" flash={props.flash} pad="20px 20px 32px">
+      <div class="stack" style="gap:8px">
+        <div class="kv hair" style="gap:16px;min-height:56px">
+          <div class="stack" style="gap:2px">
+            <span style="font-weight:500">Instagram</span>
+            <span class="t13 sub">{props.igUsername ? `@${props.igUsername}` : "Not connected"}</span>
+          </div>
+          {props.igUsername ? (
+            <a class="t13 sub" href="/admin/account">
+              Disconnect
+            </a>
+          ) : (
+            <a class="btn sm" href="/admin/connect">
+              Connect
+            </a>
+          )}
+        </div>
+      </div>
+      <form action="/admin/affiliate" method="post" class="stack" style="gap:16px;margin:0" id="affiliate">
+        <AffiliateField
+          id="amazon-id"
+          name="amazonTrackingId"
+          label="Amazon"
+          value={props.affiliate.amazon}
+          placeholder="yourname-22"
+          error={props.errors?.amazon}
+          link="https://affiliate.amazon.co.jp/"
+        />
+        <AffiliateField
+          id="rakuten-id"
+          name="rakutenAffiliateId"
+          label="Rakuten"
+          value={props.affiliate.rakuten}
+          placeholder="0ea62065.34400275.0ea62066.204f04c0"
+          error={props.errors?.rakuten}
+          link="https://webservice.rakuten.co.jp/"
+        />
+        <button class="btn primary lg">Save</button>
+      </form>
+    </Shell>
+  );
+}
+
+/** 設定（鉛筆・メニューの Settings から）: 名前・自己紹介・テーマ、通知、言語、連携解除とデータ削除。連携（Instagram・Amazon・楽天）は Connections に置く */
 export function WebsitePage(props: { me: Me & { bio: string | null; theme: string }; flash?: string }) {
   const themes = [
     { id: "light", label: "Light", swatch: "#FFFFFF", ink: "#111111" },
@@ -500,6 +499,7 @@ export function WebsitePage(props: { me: Me & { bio: string | null; theme: strin
         </div>
         <button class="btn primary lg">Save</button>
       </form>
+
 
       <PushSetting />
       <div class="stack">
