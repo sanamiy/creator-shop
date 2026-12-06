@@ -138,6 +138,15 @@ describe("公開ページ", () => {
     expect(html).toMatch(/<img src="https:\/\/scontent\.cdninstagram\.com\/p1\.jpg"[^>]*referrerpolicy="no-referrer"/);
   });
 
+  it("Instagramのアカウントは文字ではなく、読み上げ用ラベル付きのアイコンリンクで出す", async () => {
+    const html = await (await t.req("/inf1_handle")).text();
+    const link = html.match(/<a href="https:\/\/www\.instagram\.com\/([^/"]+)\/"[^>]*data-social="instagram"[^>]*>([\s\S]*?)<\/a>/);
+    expect(link).not.toBeNull();
+    expect(link![0]).toMatch(/aria-label="Instagram（@[^"]+）"/);
+    expect(link![2]).toContain("<svg");
+    expect(link![2]).not.toContain("Instagram");
+  });
+
   it("Amazonリンクを出すときは、規約で決まったアソシエイトの表示を入れる", async () => {
     t.raw.prepare("UPDATE posts SET status='published' WHERE id='p1'").run();
     t.raw
