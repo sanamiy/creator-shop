@@ -277,7 +277,7 @@ export async function notifyNewPosts(env: Bindings, influencerId: string, postId
     return notifyInfluencer(env, influencerId, {
       title: `新しい投稿が${postIds.length}件あります`,
       body: "リンクした商品が合っているか確認してください。",
-      url: "/admin#review",
+      url: "/admin/content",
       tag: "new-posts",
     });
   }

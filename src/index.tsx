@@ -7,7 +7,17 @@ import { amazonSearchUrl, isValidAmazonTag } from "./lib/affiliate/amazon";
 import { isValidRakutenAffiliateId } from "./lib/affiliate/rakuten";
 import { amazonTagFor, checkForNewPosts, notifyNewPosts, refreshAmazonLinks, refreshExpiringTokens, syncInfluencer } from "./lib/sync";
 import { getVapid, notifyInfluencer } from "./lib/webpush";
-import { AdminPage, PostReviewPage, type AdminProps, type ContentPost, type Me, type ReviewCandidate, type ReviewItem } from "./views/dashboard";
+import {
+  ContentPage,
+  EarningsPage,
+  HomePage,
+  PostReviewPage,
+  WebsitePage,
+  type ContentPost,
+  type Me,
+  type ReviewCandidate,
+  type ReviewItem,
+} from "./views/dashboard";
 import { ConnectPage } from "./views/onboarding";
 import { DataDeletionPage, PrivacyPage, TermsPage, type Lang } from "./views/legal";
 import { DeleteAccountPage } from "./views/account";
@@ -187,9 +197,12 @@ app.get("/admin/connect", async (c) => {
   return c.html(<ConnectPage igUsername={ig?.username} error={c.req.query("error")} />);
 });
 
-/** 管理画面（1ページ）に出すものをまとめて読む */
-async function adminData(c: C, me: NonNullable<Awaited<ReturnType<typeof loadMe>>>) {
-  const [n, ig, aff, review, posts] = await Promise.all([
+app.get("/admin", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  // 開かれたときに新着を確認（5分に1回まで。裏で動かし、見つかれば通知が届く）
+  c.executionCtx.waitUntil(checkForNewPosts(c.env, me.id));
+  const [n, ig, aff, review] = await Promise.all([
     counts(c, me.id),
     igAccount(c, me.id),
     ownAffiliateIds(c, me.id),
@@ -200,38 +213,17 @@ async function adminData(c: C, me: NonNullable<Awaited<ReturnType<typeof loadMe>
     )
       .bind(me.id)
       .all<ReviewItem>(),
-    c.env.DB.prepare(
-      `SELECT id, first_sentence, media_type, status, permalink, ${POST_IMAGE_SQL} AS image_url
-       FROM posts WHERE influencer_id = ?1 ORDER BY posted_at DESC LIMIT 90`,
-    )
-      .bind(me.id)
-      .all<ContentPost>(),
   ]);
-  return {
-    me,
-    siteUrl: `${c.env.APP_URL}/${me.handle}`,
-    counts: n,
-    review: review.results,
-    posts: posts.results,
-    lastSyncedAt: ig?.last_synced_at ?? null,
-    syncError: ig?.last_sync_error ?? null,
-    affiliate: { amazon: aff.amazon, rakuten: aff.rakuten },
-    saved: aff,
-  } satisfies AdminProps;
-}
-
-app.get("/admin", async (c) => {
-  const me = await loadMe(c);
-  if (!me) return toConnect(c);
-  // 開かれたときに新着を確認（5分に1回まで。裏で動かし、見つかれば通知が届く）
-  c.executionCtx.waitUntil(checkForNewPosts(c.env, me.id));
-  const data = await adminData(c, me);
-  const synced = !!c.req.query("synced");
   return c.html(
-    <AdminPage
-      {...data}
-      flash={synced ? "Import finished." : c.req.query("saved") ? "Saved" : undefined}
-      askPush={synced || data.review.length > 0}
+    <HomePage
+      me={me}
+      counts={n}
+      review={review.results}
+      lastSyncedAt={ig?.last_synced_at ?? null}
+      syncError={ig?.last_sync_error ?? null}
+      hasAffiliateId={!!(aff.rakuten || aff.amazon)}
+      flash={c.req.query("synced") ? "Import finished." : undefined}
+      askPush={!!c.req.query("synced") || review.results.length > 0}
     />,
   );
 });
@@ -245,10 +237,35 @@ app.post("/admin/sync", async (c) => {
   return c.redirect("/admin?synced=1", 303);
 });
 
-// 以前のタブのURL（通知やブックマーク）は、1ページの該当する場所へ
-app.get("/admin/content", (c) => c.redirect("/admin#posts", 302));
-app.get("/admin/earnings", (c) => c.redirect("/admin#earnings", 302));
-app.get("/admin/website", (c) => c.redirect(c.req.query("saved") ? "/admin?saved=1#settings" : "/admin#settings", 302));
+app.get("/admin/content", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  const platform = c.req.query("platform") ?? "all";
+  const status = c.req.query("status");
+  const [n, ig, posts] = await Promise.all([
+    counts(c, me.id),
+    igAccount(c, me.id),
+    c.env.DB.prepare(
+      `SELECT id, first_sentence, media_type, status, permalink, ${POST_IMAGE_SQL} AS image_url
+       FROM posts WHERE influencer_id = ?1 ${status === "review" ? "AND status = 'needs_review'" : ""}
+       ORDER BY posted_at DESC LIMIT 90`,
+    )
+      .bind(me.id)
+      .all<ContentPost>(),
+  ]);
+  return c.html(
+    <ContentPage
+      me={me}
+      igUsername={ig?.username ?? null}
+      posts={posts.results}
+      total={n.posts}
+      live={n.live}
+      lastSyncedAt={ig?.last_synced_at ?? null}
+      platform={platform}
+      status={status ?? "all"}
+    />,
+  );
+});
 
 app.get("/admin/posts/:id", async (c) => {
   const me = await loadMe(c);
@@ -323,6 +340,26 @@ app.post("/admin/posts/:id", async (c) => {
   return c.redirect("/admin", 303);
 });
 
+app.get("/admin/earnings", async (c) => {
+  const me = await loadMe(c);
+  return me ? c.html(<EarningsPage me={me} />) : toConnect(c);
+});
+
+app.get("/admin/website", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  const aff = await ownAffiliateIds(c, me.id);
+  return c.html(
+    <WebsitePage
+      me={me}
+      siteUrl={`${c.env.APP_URL}/${me.handle}`}
+      affiliate={{ amazon: aff.amazon, rakuten: aff.rakuten }}
+      saved={aff}
+      flash={c.req.query("saved") ? "Saved" : undefined}
+    />,
+  );
+});
+
 app.post("/admin/website", async (c) => {
   const s = await getSession(c);
   if (!s) return toConnect(c);
@@ -345,8 +382,16 @@ app.post("/admin/website", async (c) => {
     const me = await loadMe(c);
     if (!me) return toConnect(c);
     const theme = ["light", "dark", "paper"].includes(text("theme", 10)) ? text("theme", 10) : me.theme;
-    const data = await adminData(c, { ...me, display_name: text("displayName", 80) || null, bio: text("bio", 300) || null, theme });
-    return c.html(<AdminPage {...data} affiliate={{ amazon: amazonTag, rakuten: affiliateId }} saved={current} errors={errors} />, 400);
+    return c.html(
+      <WebsitePage
+        me={{ ...me, display_name: text("displayName", 80) || null, bio: text("bio", 300) || null, theme }}
+        siteUrl={`${c.env.APP_URL}/${me.handle}`}
+        affiliate={{ amazon: amazonTag, rakuten: affiliateId }}
+        saved={current}
+        errors={errors}
+      />,
+      400,
+    );
   }
   const db = c.env.DB;
   const before = await amazonTagFor(c.env, s.influencerId);
@@ -375,7 +420,7 @@ app.post("/admin/website", async (c) => {
   ]);
   // AmazonのIDが変わったら、取り込み済みの投稿のAmazonリンクも合わせる
   if (before || amazonTag) await refreshAmazonLinks(c.env, s.influencerId);
-  return c.redirect("/admin?saved=1#settings", 303);
+  return c.redirect("/admin/website?saved=1", 303);
 });
 
 // 連携解除とデータ削除（確認画面 → 実行）

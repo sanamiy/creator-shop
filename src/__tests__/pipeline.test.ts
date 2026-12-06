@@ -247,7 +247,7 @@ describe("syncInfluencer（取り込みと通知）", () => {
 
     expect(await syncInfluencer(env, "inf1")).toBe(2);
     expect(notifyInfluencer).toHaveBeenCalledTimes(1);
-    expect(notifyInfluencer.mock.calls[0][2]).toMatchObject({ title: "新しい投稿が2件あります", url: "/admin#review" });
+    expect(notifyInfluencer.mock.calls[0][2]).toMatchObject({ title: "新しい投稿が2件あります", url: "/admin/content" });
 
     // 2回目: m3 だけが新しい
     expect(await syncInfluencer(env, "inf1")).toBe(1);
