@@ -202,6 +202,7 @@ describe("アフィリエイトID（Amazon・楽天）", () => {
     const conn = await (await t.req("/admin/connections", { as: "inf1" })).text();
     expect(conn).toContain('name="amazonTrackingId"');
     expect(conn).toContain("@inf1_ig");
+    expect(conn).toContain("Also add example.test/inf1_handle to your Associates website list.");
     expect(await (await t.req("/admin", { as: "inf1" })).text()).toMatch(/href="\/admin\/connections"[^>]*>Connections</);
     expect(conn).toMatch(/aria-current="page"[^>]*>Connections</);
     expect(await (await t.req("/admin/website", { as: "inf1" })).text()).not.toContain('name="amazonTrackingId"');
