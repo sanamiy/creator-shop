@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>はじめかたガイド · Creator Shoten</title>
+  <meta name="description" content="Creator Shoten でプロフィールページを作るまでの手順。Instagramの連携、Amazon・楽天のIDの入れ方、プロフィールへのリンクの貼り方。" />
+  <meta property="og:title" content="はじめかたガイド · Creator Shoten" />
+  <meta property="og:description" content="Instagramをつなぐだけで、投稿が商品リンク付きのページになります。はじめるまでの手順をまとめました。" />
+  <meta property="og:type" content="website" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="frame">
+      <a class="wordmark" href="/">Creator Shoten<span>はじめかたガイド</span></a>
+      <a class="btn sm primary" href="https://creator-shop.sanami-53a.workers.dev/admin" target="_blank" rel="noopener">管理画面</a>
+    </div>
+  </header>
+
+  <main class="frame">
+    <div class="hero">
+      <p class="eyebrow">Getting started</p>
+      <h1>投稿するだけで、<br />商品リンク付きの<br />ページに。</h1>
+      <p class="lead">
+        Creator Shoten は、あなたのInstagramの投稿を読み取って、紹介した商品のリンクを付けたプロフィールページを自動で作ります。
+        はじめるまでの手順は4つ。だいたい15分で終わります。
+      </p>
+
+      <ol class="overview">
+        <li><a href="#instagram"><span class="n">1</span><span class="t">Instagramをつなぐ<small>プロアカウントに切り替えて連携</small></span><span class="chev">›</span></a></li>
+        <li><a href="#amazon"><span class="n">2</span><span class="t">AmazonのトラッキングIDを入れる<small>あわせて、ページのURLをAmazonに登録</small></span><span class="chev">›</span></a></li>
+        <li><a href="#rakuten"><span class="n">3</span><span class="t">楽天のアフィリエイトIDを入れる</span><span class="chev">›</span></a></li>
+        <li><a href="#bio"><span class="n">4</span><span class="t">プロフィールにリンクを貼る<small>Instagramの自己紹介欄に追加</small></span><span class="chev">›</span></a></li>
+      </ol>
+    </div>
+
+    <div class="panel">
+      <strong>用意するもの</strong>
+      <ul>
+        <li>スマートフォンのInstagramアプリ</li>
+        <li>Instagramとつながっている Facebook アカウント（連携のときにログインします）</li>
+        <li>Amazonアソシエイトのアカウント（Amazonのリンクを使う人）</li>
+        <li>楽天会員のアカウント（楽天のリンクを使う人）</li>
+      </ul>
+      <p style="margin:10px 0 0;font-size:13px;color:var(--sub)">Amazonと楽天は、どちらか片方だけでも使えます。</p>
+    </div>
+
+    <!-- 1 -->
+    <section class="step" id="instagram">
+      <div class="step-head">
+        <span class="n">1</span>
+        <div>
+          <h2>Instagramをつなぐ</h2>
+          <p>約5分</p>
+        </div>
+      </div>
+
+      <h3 id="instagram-pro">プロアカウントに切り替える</h3>
+      <p>Creator Shoten につなげるのは、Instagramの「クリエイター」か「ビジネス」のアカウントです。個人用アカウントの人は、先に切り替えておきましょう。無料で、いつでも元に戻せます。</p>
+      <ol class="how">
+        <li>Instagramアプリで、右下のプロフィール写真をタップします。</li>
+        <li>右上の <span class="ui">≡</span>（その他）をタップして、<span class="ui">設定とアクティビティ</span> を開きます。</li>
+        <li><span class="ui">プロフェッショナル向け</span> の下の <span class="ui">アカウントの種類とツール</span> をタップします。</li>
+        <li><span class="ui">プロアカウントに切り替える</span> をタップし、カテゴリを選びます。</li>
+        <li><span class="ui">クリエイター</span> を選んで <span class="ui">次へ</span> をタップします。
+          <span class="note">お店やブランドとして発信している人は <span class="ui">ビジネス</span> でも大丈夫です。</span></li>
+      </ol>
+      <div class="tip"><b>鍵アカウントの人へ</b>　プロアカウントに切り替えると、アカウントは公開になります。届いているフォローリクエストもすべて承認されます。</div>
+      <div class="links">
+        <a class="btn sm" href="https://help.instagram.com/502981923235522?locale=ja_JP" target="_blank" rel="noopener">Instagramヘルプで見る</a>
+      </div>
+
+      <h3 id="connect">Creator Shoten とつなぐ</h3>
+      <ol class="how">
+        <li><a href="https://creator-shop.sanami-53a.workers.dev/admin" target="_blank" rel="noopener">管理画面</a> を開いて、<span class="ui">Connect Instagram</span> をタップします。</li>
+        <li>Facebook のログイン画面が開くので、Instagramとつながっているアカウントでログインします。</li>
+        <li>Creator Shoten に使うInstagramアカウントを選んで、許可します。</li>
+        <li>管理画面に戻ると、最近の投稿が読み込まれます。</li>
+      </ol>
+      <div class="tip"><b>読み取るのは、あなたの投稿のキャプションとリンクだけ</b>です。写真や動画をコピーしたり、勝手に投稿したりすることはありません。</div>
+    </section>
+
+    <!-- 2 -->
+    <section class="step" id="amazon">
+      <div class="step-head">
+        <span class="n">2</span>
+        <div>
+          <h2>AmazonのトラッキングIDを入れる</h2>
+          <p>約5分 · Amazonのリンクを使う人だけ</p>
+        </div>
+      </div>
+      <p>あなたのページのAmazonリンクには、あなたのトラッキングIDが付きます。そこから買い物があると、Amazonアソシエイトの紹介料があなたに入ります。</p>
+
+      <h3 id="amazon-id">トラッキングIDを調べる</h3>
+      <p>トラッキングIDは、最後が <code>-22</code> で終わる英数字です。</p>
+      <div class="example">
+        <div class="label">例</div>
+        <div class="val">yourname-22</div>
+      </div>
+      <ol class="how">
+        <li><a href="https://affiliate.amazon.co.jp/" target="_blank" rel="noopener">Amazonアソシエイト・セントラル</a> にログインします。</li>
+        <li>アカウントのメニューから <span class="ui">トラッキングIDの管理</span> を開くと、持っているトラッキングIDの一覧が出ます。</li>
+        <li>使いたいIDをコピーします。
+          <span class="note">Creator Shoten 用に分けたいときは、ここで <span class="ui">トラッキングIDを追加</span> から新しく作れます。</span></li>
+      </ol>
+      <div class="links">
+        <a class="btn sm" href="https://affiliate.amazon.co.jp/help/node/topic/GJDYPQZK6E37RLPU" target="_blank" rel="noopener">Amazonヘルプで見る</a>
+      </div>
+
+      <h3 id="amazon-enter">Creator Shoten に入れる</h3>
+      <ol class="how">
+        <li>管理画面の <span class="ui">Connections</span> タブを開きます。</li>
+        <li><span class="ui">Amazon</span> の欄にトラッキングIDを貼り付けて、<span class="ui">Save</span> をタップします。</li>
+      </ol>
+
+      <h3 id="amazon-site">ページのURLをAmazonに登録する</h3>
+      <p>Amazonアソシエイトでは、アソシエイトリンクを貼るサイトやSNSのURLを、すべてアカウントに登録しておくことになっています。Creator Shoten のページのURLも忘れずに追加してください。</p>
+      <ol class="how">
+        <li>Creator Shoten の管理画面で、右上のアカウントのアイコンから <span class="ui">Copy link</span> をタップして、ページのURLをコピーします。</li>
+        <li>アソシエイト・セントラルの <a href="https://affiliate.amazon.co.jp/home/account/profile/sitelist" target="_blank" rel="noopener">ウェブサイトとモバイルアプリの一覧</a> を開きます。</li>
+        <li>コピーしたURLを追加して、保存します。</li>
+      </ol>
+      <div class="tip"><b>「Amazonのアソシエイトとして…」の表示は自動で入ります。</b>Amazonのルールで決まっているこの一文は、あなたのページの一番下に Creator Shoten が自動で表示するので、自分で書き足す必要はありません。</div>
+    </section>
+
+    <!-- 3 -->
+    <section class="step" id="rakuten">
+      <div class="step-head">
+        <span class="n">3</span>
+        <div>
+          <h2>楽天のアフィリエイトIDを入れる</h2>
+          <p>約3分 · 楽天のリンクを使う人だけ</p>
+        </div>
+      </div>
+      <p>楽天の商品リンクには、あなたの楽天アフィリエイトIDが付きます。楽天会員なら、追加の申し込みなしで使えます。</p>
+
+      <h3 id="rakuten-id">アフィリエイトIDを調べる</h3>
+      <p>アフィリエイトIDは、英数字が点（.）で4つに区切られた形です。</p>
+      <div class="example">
+        <div class="label">例</div>
+        <div class="val">0ea62065.34400275.0ea62066.204f04c0</div>
+      </div>
+      <ol class="how">
+        <li><a href="https://webservice.rakuten.co.jp/app/account_affiliate_id" target="_blank" rel="noopener">楽天ウェブサービスのアフィリエイトID確認ページ</a> を開きます。</li>
+        <li>楽天会員のIDとパスワードでログインします。</li>
+        <li>表示されたアフィリエイトIDを、点も含めてまるごとコピーします。</li>
+      </ol>
+      <div class="links">
+        <a class="btn sm" href="https://webservice.rakuten.co.jp/guide" target="_blank" rel="noopener">楽天ウェブサービスの案内を見る</a>
+      </div>
+
+      <h3 id="rakuten-enter">Creator Shoten に入れる</h3>
+      <ol class="how">
+        <li>管理画面の <span class="ui">Connections</span> タブを開きます。</li>
+        <li><span class="ui">Rakuten</span> の欄にアフィリエイトIDを貼り付けて、<span class="ui">Save</span> をタップします。</li>
+      </ol>
+      <div class="tip"><b>報酬は楽天アフィリエイトで確認できます。</b>クリック数や成果は <a href="https://affiliate.rakuten.co.jp/" target="_blank" rel="noopener">楽天アフィリエイト</a> の画面で見られます。</div>
+    </section>
+
+    <!-- 4 -->
+    <section class="step" id="bio">
+      <div class="step-head">
+        <span class="n">4</span>
+        <div>
+          <h2>プロフィールにリンクを貼る</h2>
+          <p>約2分</p>
+        </div>
+      </div>
+      <p>最後に、できあがったページのリンクをInstagramのプロフィールに貼りましょう。フォロワーがそこから商品を見られるようになります。</p>
+      <ol class="how">
+        <li>Creator Shoten の管理画面で、右上のアカウントのアイコンから <span class="ui">Copy link</span> をタップします。
+          <span class="note">先に <span class="ui">View my page</span> で、ページの見え方を確かめておくと安心です。</span></li>
+        <li>Instagramアプリで、右下のプロフィール写真をタップします。</li>
+        <li><span class="ui">プロフィールを編集</span> をタップします。</li>
+        <li><span class="ui">リンク</span> → <span class="ui">外部リンクを追加</span> の順にタップして、コピーしたURLを貼り付けます。</li>
+        <li><span class="ui">完了</span> をタップします。</li>
+      </ol>
+      <div class="links">
+        <a class="btn sm" href="https://help.instagram.com/362497417173378/?cms_platform=iphone-app&amp;locale=ja_JP" target="_blank" rel="noopener">Instagramヘルプで見る</a>
+      </div>
+    </section>
+
+    <div class="done">
+      <h2>これで準備は完了です</h2>
+      <p>あとはいつもどおり投稿するだけ。紹介した商品は、キャプションの最初の一文から読み取って、ページに自動で並びます。<br />自信がない商品は管理画面の <span class="ui">To review</span> に入るので、確かめてから公開できます。</p>
+      <a class="btn primary" href="https://creator-shop.sanami-53a.workers.dev/admin" target="_blank" rel="noopener">管理画面を開く</a>
+    </div>
+  </main>
+
+  <footer>
+    <div class="frame">
+      <div>運営: <a href="https://synome.jp" target="_blank" rel="noopener">Synome株式会社</a></div>
+      <div>
+        <a href="https://creator-shop.sanami-53a.workers.dev/terms" target="_blank" rel="noopener">利用規約</a> ·
+        <a href="https://creator-shop.sanami-53a.workers.dev/privacy" target="_blank" rel="noopener">プライバシーポリシー</a>
+      </div>
+      <div>Instagram、Amazon、楽天の画面やメニューの名前は、各サービスの変更で変わることがあります。</div>
+    </div>
+  </footer>
+</body>
+</html>
