@@ -1,4 +1,5 @@
-import { IconShare } from "./icons";
+import { IconInstagramGlyph, IconShare } from "./icons";
+import type { Child } from "hono/jsx";
 import { Layout } from "./layout";
 import { LegalLinks } from "./legal";
 import { PublicLinks } from "./links";
@@ -94,6 +95,12 @@ function AmazonLink(props: { p: ProfileProduct }) {
  */
 const CLICK_JS = `(function(){function send(e){if(e.button>1)return;var a=e.target.closest&&e.target.closest('a[data-click]');if(!a)return;var b=new URLSearchParams({p:a.dataset.click});try{if(navigator.sendBeacon&&navigator.sendBeacon('/api/click',b))return}catch(_){}fetch('/api/click',{method:'POST',body:b,keepalive:true}).catch(function(){})}document.addEventListener('click',send);document.addEventListener('auxclick',send)})();`;
 
+/**
+ * ページが開かれたら、訪問元を数えるための情報だけを送る（Insights の訪問元）。
+ * URLの目印（?from= / utm_source=）は数えたあとアドレスバーから消し、そのまま共有されても次の人の訪問元が混ざらないようにする。
+ */
+const VIEW_JS = `(function(){var h=document.currentScript.dataset.h,u=new URL(location.href),q=u.searchParams,f=q.get('from')||q.get('utm_source')||'';var b=new URLSearchParams({h:h,f:f,r:document.referrer});try{if(!(navigator.sendBeacon&&navigator.sendBeacon('/api/view',b)))fetch('/api/view',{method:'POST',body:b,keepalive:true}).catch(function(){})}catch(_){}var ks=['from','utm_source','utm_medium','utm_campaign','utm_content','utm_term'];if(ks.some(function(k){return q.has(k)})){ks.forEach(function(k){q.delete(k)});var s=q.toString();history.replaceState(null,'',u.pathname+(s?'?'+s:'')+u.hash)}})();`;
+
 /** 8. 公開プロフィール（投稿はリンクカード。サムネイルはInstagramのURLを参照するだけで、画像・動画は保存しない） */
 export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string; amazonAssociate?: boolean; links?: ProfileLink[] }) {
   const inf = props.influencer;
@@ -124,13 +131,7 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
             <h1 style="font-size:28px;font-weight:700;line-height:1.1;letter-spacing:-0.03em">{name}</h1>
             {inf.bio && <p style="max-width:300px;font-size:15px;line-height:1.5;color:var(--body);white-space:pre-line">{inf.bio}</p>}
           </div>
-          {inf.ig_username && (
-            <div class="row" style="gap:8px;justify-content:center">
-              <a class="chip" href={`https://www.instagram.com/${inf.ig_username}/`} target="_blank" rel="noopener" style="min-height:40px">
-                Instagram
-              </a>
-            </div>
-          )}
+          <SocialLinks links={socialLinks(inf)} />
         </div>
         {/* 本人が自由に置いたリンク（lit.link のようなボタン）。投稿より上 */}
         <PublicLinks links={props.links ?? []} />
@@ -183,12 +184,56 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
         </footer>
       </div>
       <script dangerouslySetInnerHTML={{ __html: CLICK_JS }} />
+      <script data-h={inf.handle} dangerouslySetInnerHTML={{ __html: VIEW_JS }} />
       <script
         dangerouslySetInnerHTML={{
           __html: `document.getElementById('share').addEventListener('click',function(e){var u=e.currentTarget.dataset.url;if(navigator.share){navigator.share({url:u,title:document.title}).catch(function(){})}else{navigator.clipboard.writeText(u)}});`,
         }}
       />
     </Layout>
+  );
+}
+
+type SocialLink = { network: string; href: string; label: string; icon: Child };
+
+/** プロフィール上部に並べるSNSアカウント。ネットワークを増やすときはここに足す */
+function socialLinks(inf: ProfileInfluencer): SocialLink[] {
+  const links: SocialLink[] = [];
+  if (inf.ig_username) {
+    links.push({
+      network: "instagram",
+      href: `https://www.instagram.com/${inf.ig_username}/`,
+      label: `Instagram（@${inf.ig_username}）`,
+      icon: <IconInstagramGlyph />,
+    });
+  }
+  return links;
+}
+
+/**
+ * SNSアイコンのリンク列。タップ領域は48px、グリフは30px（Instagramの最小29px以上）。
+ * 隣のアイコン・文字とはグリフの半分（15px）以上離す（ブランドガイドラインのクリアスペース）。
+ */
+function SocialLinks({ links }: { links: SocialLink[] }) {
+  if (links.length === 0) return null;
+  return (
+    <ul class="row" aria-label="SNS" style="list-style:none;margin:0;padding:0;gap:12px;justify-content:center">
+      {links.map((l) => (
+        <li>
+          <a
+            href={l.href}
+            target="_blank"
+            rel="noopener"
+            aria-label={l.label}
+            title={l.label}
+            data-social={l.network}
+            style="width:48px;height:48px;display:flex;align-items:center;justify-content:center;color:var(--ink);border-radius:50%"
+          >
+            {l.icon}
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 

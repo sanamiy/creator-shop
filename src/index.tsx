@@ -7,8 +7,10 @@ import { amazonSearchUrl, isValidAmazonTag } from "./lib/affiliate/amazon";
 import { isValidRakutenAffiliateId } from "./lib/affiliate/rakuten";
 import { amazonTagFor, checkForNewPosts, notifyNewPosts, refreshAmazonLinks, refreshExpiringTokens, syncInfluencer } from "./lib/sync";
 import { getVapid, notifyInfluencer } from "./lib/webpush";
-import { clickInsights, recordClick, RANGES, type Range } from "./lib/clicks";
+import { clickInsights, recordClick, recordView, RANGES, type Range } from "./lib/clicks";
+import { classifySource, isBot } from "./lib/sources";
 import {
+  BACK,
   ConnectionsPage,
   ProfileEditPage,
   ContentPage,
@@ -166,7 +168,8 @@ async function loadMe(c: C) {
 const toConnect = (c: C) => c.redirect("/admin/connect", 303);
 
 /** 商品画像（投稿の画像は保存しないので、選択中→候補1位の商品画像を使う） */
-const POST_IMAGE_SQL = `(SELECT image_url FROM post_products pp WHERE pp.post_id = posts.id AND pp.image_url IS NOT NULL ORDER BY pp.selected DESC, pp.rank LIMIT 1)`;
+// 管理画面の投稿の画像: Instagramのサムネイル（URLのみ保存）を優先し、無ければ商品の画像
+const POST_IMAGE_SQL = `COALESCE(posts.thumbnail_url, (SELECT image_url FROM post_products pp WHERE pp.post_id = posts.id AND pp.image_url IS NOT NULL ORDER BY pp.selected DESC, pp.rank LIMIT 1))`;
 
 async function counts(c: C, id: string) {
   const r = await c.env.DB.prepare(
@@ -433,7 +436,7 @@ app.get("/admin/earnings", async (c) => {
 app.get("/admin/website", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
-  return c.html(<WebsitePage me={me} flash={c.req.query("saved") ? "Saved" : undefined} />);
+  return c.html(<WebsitePage me={me} from={c.req.query("from")} flash={c.req.query("saved") ? "Saved" : undefined} />);
 });
 
 // 連携一覧: Instagram・Amazon・楽天
@@ -455,7 +458,7 @@ app.get("/admin/connections", async (c) => {
 app.get("/admin/profile", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
-  return c.html(<ProfileEditPage me={me} flash={c.req.query("saved") ? "Saved" : undefined} />);
+  return c.html(<ProfileEditPage me={me} from={c.req.query("from")} flash={c.req.query("saved") ? "Saved" : undefined} />);
 });
 
 app.post("/admin/profile", async (c) => {
@@ -467,7 +470,9 @@ app.post("/admin/profile", async (c) => {
   await c.env.DB.prepare("UPDATE influencers SET display_name = ?1, bio = ?2, theme = ?3 WHERE id = ?4")
     .bind(text("displayName", 80) || null, text("bio", 300) || null, theme, s.influencerId)
     .run();
-  return c.redirect("/admin/profile?saved=1", 303);
+    // 保存したら同じ画面に「Saved」を出す。戻るボタンの行き先（開いたタブ）は引き継ぐ
+  const from = String(form.get("from") ?? "");
+  return c.redirect(`/admin/profile?saved=1${Object.hasOwn(BACK, from) ? `&from=${from}` : ""}`, 303);
 });
 
 // アフィリエイトID（連携一覧で入れる）: Amazon のトラッキングID・楽天のアフィリエイトID
@@ -598,7 +603,28 @@ app.post("/api/push/test", async (c) => {
 app.post("/api/click", async (c) => {
   const form = await c.req.formData().catch(() => null);
   const id = form?.get("p");
-  if (typeof id === "string" && id.length > 0 && id.length <= 64) await recordClick(c.env, id).catch((e) => console.warn("click", String(e)));
+  if (typeof id === "string" && id.length > 0 && id.length <= 64 && !isBot(c.req.header("user-agent"))) {
+    const own = (await getSession(c))?.influencerId;
+    await recordClick(c.env, id, new Date(), own).catch((e) => console.warn("click", String(e)));
+  }
+  return c.body(null, 204);
+});
+
+/**
+ * 公開ページが開かれたときに、ページの小さなスクリプトが送ってくる（sendBeacon）。
+ * 届くのはページの持ち主（h）、URLの目印（f: ?from= / utm_source=）、参照元（r）。保存するのは訪問元の分類と日ごとの回数だけ。
+ * ボットと、持ち主本人がログインした状態で開いたときは数えない。
+ */
+app.post("/api/view", async (c) => {
+  const form = await c.req.formData().catch(() => null);
+  const field = (k: string, max: number) => String(form?.get(k) ?? "").slice(0, max);
+  const handle = field("h", 80).toLowerCase();
+  if (!handle || isBot(c.req.header("user-agent"))) return c.body(null, 204);
+  const inf = await c.env.DB.prepare("SELECT id FROM influencers WHERE handle = ?1").bind(handle).first<{ id: string }>();
+  if (inf && (await getSession(c))?.influencerId !== inf.id) {
+    const source = classifySource({ marker: field("f", 40), referrer: field("r", 500), selfHost: new URL(c.req.url).hostname });
+    await recordView(c.env, inf.id, source).catch((e) => console.warn("view", String(e)));
+  }
   return c.body(null, 204);
 });
 

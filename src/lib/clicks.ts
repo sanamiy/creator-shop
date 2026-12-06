@@ -4,6 +4,7 @@
  * 閲覧者を見分ける情報は保存しない。
  */
 import type { Bindings } from "./env";
+import type { Source } from "./sources";
 
 export type Range = "week" | "month" | "year";
 export const RANGES: Range[] = ["week", "month", "year"];
@@ -12,7 +13,7 @@ export const RANGES: Range[] = ["week", "month", "year"];
 export const jstDay = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
 
 /** 押されたリンクを1回数える。公開中の投稿に付いている商品リンクと、表示中の自由なリンクだけ。数えたら true */
-export async function recordClick(env: Bindings, productId: string, now = new Date()): Promise<boolean> {
+export async function recordClick(env: Bindings, productId: string, now = new Date(), ownInfluencerId?: string): Promise<boolean> {
   const db = env.DB;
   // 自由に置いたリンク（"l:" + リンクのID）。投稿には付かないので post_id は空、サービス名は link
   if (productId.startsWith("l:")) {
@@ -21,7 +22,7 @@ export async function recordClick(env: Bindings, productId: string, now = new Da
       .prepare("SELECT influencer_id, title FROM profile_links WHERE id = ?1 AND hidden = 0")
       .bind(linkId)
       .first<{ influencer_id: string; title: string }>();
-    if (!l) return false;
+    if (!l || l.influencer_id === ownInfluencerId) return false;
     await db
       .prepare(
         `INSERT INTO link_clicks (influencer_id, day, post_id, product_id, provider, title, clicks) VALUES (?1, ?2, '', ?3, 'link', ?4, 1)
@@ -38,7 +39,8 @@ export async function recordClick(env: Bindings, productId: string, now = new Da
     )
     .bind(productId)
     .first<{ influencer_id: string; post_id: string; provider: string; title: string }>();
-  if (!link) return false;
+  // 持ち主本人がログインした状態で押したものは数えない
+  if (!link || link.influencer_id === ownInfluencerId) return false;
   await db
     .prepare(
       `INSERT INTO link_clicks (influencer_id, day, post_id, product_id, provider, title, clicks) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1)
@@ -49,10 +51,31 @@ export async function recordClick(env: Bindings, productId: string, now = new Da
   return true;
 }
 
+/** 公開ページが開かれた回数を、訪問元ごとに1回数える */
+export async function recordView(env: Bindings, influencerId: string, source: Source, now = new Date()): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO page_views (influencer_id, day, source, views) VALUES (?1, ?2, ?3, 1)
+     ON CONFLICT (influencer_id, day, source) DO UPDATE SET views = views + 1`,
+  )
+    .bind(influencerId, jstDay(now), source)
+    .run();
+}
+
 export type Bar = { label: string; clicks: number };
 export type TopPost = { id: string; first_sentence: string | null; image_url: string | null; clicks: number };
 export type TopProduct = { provider: string; title: string; clicks: number };
-export type ClickInsights = { range: Range; total: number; everClicked: boolean; bars: Bar[]; topPosts: TopPost[]; topProducts: TopProduct[] };
+export type SourceCount = { source: Source; views: number };
+export type ClickInsights = {
+  range: Range;
+  total: number;
+  /** クリックか閲覧が一度でも記録されたか（まだなら案内だけ出す） */
+  everSeen: boolean;
+  views: number;
+  sources: SourceCount[];
+  bars: Bar[];
+  topPosts: TopPost[];
+  topProducts: TopProduct[];
+};
 
 /** 期間ごとの棒の区切り。週・月は1日ずつ（7本・30本）、年は1か月ずつ（12本） */
 function buckets(range: Range, now: Date): { keys: string[]; from: string; labels: string[] } {
@@ -75,7 +98,7 @@ export async function clickInsights(env: Bindings, influencerId: string, range: 
   const db = env.DB;
   const { keys, from, labels } = buckets(range, now);
   const unit = range === "year" ? "substr(day, 1, 7)" : "day";
-  const [series, posts, products, ever] = await Promise.all([
+  const [series, posts, products, ever, sources] = await Promise.all([
     db
       .prepare(`SELECT ${unit} AS k, SUM(clicks) AS clicks FROM link_clicks WHERE influencer_id = ?1 AND day >= ?2 GROUP BY k`)
       .bind(influencerId, from)
@@ -97,14 +120,24 @@ export async function clickInsights(env: Bindings, influencerId: string, range: 
       )
       .bind(influencerId, from)
       .all<TopProduct>(),
-    db.prepare("SELECT 1 AS x FROM link_clicks WHERE influencer_id = ?1 LIMIT 1").bind(influencerId).first(),
+    db
+      .prepare("SELECT 1 AS x FROM link_clicks WHERE influencer_id = ?1 UNION ALL SELECT 1 FROM page_views WHERE influencer_id = ?1 LIMIT 1")
+      .bind(influencerId)
+      .first(),
+    db
+      .prepare("SELECT source, SUM(views) AS views FROM page_views WHERE influencer_id = ?1 AND day >= ?2 GROUP BY source ORDER BY views DESC, source")
+      .bind(influencerId, from)
+      .all<SourceCount>(),
   ]);
+  const sourceCounts = sources.results.map((r) => ({ source: r.source, views: Number(r.views) }));
   const byKey = new Map(series.results.map((r) => [r.k, Number(r.clicks)]));
   const bars = keys.map((k, i) => ({ label: labels[i], clicks: byKey.get(k) ?? 0 }));
   return {
     range,
     total: bars.reduce((s, b) => s + b.clicks, 0),
-    everClicked: !!ever,
+    everSeen: !!ever,
+    views: sourceCounts.reduce((n, r) => n + r.views, 0),
+    sources: sourceCounts,
     bars,
     topPosts: posts.results.map((p) => ({ ...p, clicks: Number(p.clicks) })),
     topProducts: products.results.map((p) => ({ ...p, clicks: Number(p.clicks) })),
