@@ -221,3 +221,20 @@ describe("ブラウザ通知の購読", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("通知をオンにする案内", () => {
+  it("Homeでは取り込み直後か確認待ちがあるときだけ、オンにするかを尋ねるシートを置く", async () => {
+    expect(await (await t.req("/admin", { as: "inf1" })).text()).toContain('id="push-ask"');
+    t.raw.prepare("UPDATE posts SET status = 'published' WHERE influencer_id = 'inf1'").run();
+    expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain('id="push-ask"');
+    expect(await (await t.req("/admin?synced=1", { as: "inf1" })).text()).toContain('id="push-ask"');
+  });
+
+  it("設定に通知のスイッチがあり、許可ダイアログはボタンを押したときだけ求める", async () => {
+    const html = await (await t.req("/admin/website", { as: "inf1" })).text();
+    expect(html).toContain('role="switch"');
+    // requestPermission は enable() の中だけ（ページを開いた時点では呼ばない）
+    expect(html.match(/requestPermission/g)).toHaveLength(1);
+    expect(html).toMatch(/async function enable\(\)\{\s*var p=await Notification\.requestPermission\(\)/);
+  });
+});

@@ -55,6 +55,13 @@ textarea.input{padding:12px 14px;line-height:1.5;resize:none}
 .ok{color:#1B7F3B;font-weight:500}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--on-ink);font:500 14px Inter,system-ui,sans-serif;animation:toast 2.6s ease forwards;pointer-events:none}
 @keyframes toast{0%{opacity:0;transform:translate(-50%,8px)}8%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,0)}}
+.sheet{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:15;width:calc(100% - 24px);max-width:406px;padding:18px;border-radius:16px;border:1px solid var(--ink);background:var(--bg);display:flex;flex-direction:column;gap:10px;animation:sheet .25s ease}
+@keyframes sheet{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
+.switch{flex-shrink:0;width:48px;height:28px;padding:0;border:none;border-radius:999px;background:var(--input);position:relative;cursor:pointer;transition:background .15s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#FFFFFF;transition:transform .15s}
+.switch[aria-checked=true]{background:var(--ink)}
+.switch[aria-checked=true]::after{transform:translateX(20px);background:var(--on-ink)}
+.switch[disabled]{opacity:.4;cursor:default}
 .acct{position:relative}
 .acct>summary{list-style:none;width:44px;height:44px;margin-right:-6px;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .acct>summary::-webkit-details-marker{display:none}
