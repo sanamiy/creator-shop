@@ -30,7 +30,7 @@ const toHandle = (username: string) => {
   return RESERVED.has(h) ? `${h}-ig` : h;
 };
 
-app.get("/", (c) => c.html(<LandingPage />));
+app.get("/", async (c) => c.html(<LandingPage loggedIn={!!(await getSession(c))} />));
 
 // ---- Instagram連携（ログイン） ----
 

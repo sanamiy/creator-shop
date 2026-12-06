@@ -16,7 +16,7 @@ const yen = (n: number | null) => (n == null ? "" : `¥${n.toLocaleString("ja-JP
 const dateJa = (iso: string) => new Date(iso).toLocaleDateString("ja-JP", { month: "long", day: "numeric", timeZone: "Asia/Tokyo" });
 
 /** トップページ（サービス紹介） */
-export function LandingPage() {
+export function LandingPage(props: { loggedIn?: boolean } = {}) {
   return (
     <Layout title="Creator Shoten · クリエーターショップ" description="Instagramの投稿から、商品リンク付きのプロフィールページを自動で作ります。">
       <main class="frame" style="padding:24px 24px 32px;gap:32px">
@@ -32,8 +32,14 @@ export function LandingPage() {
           </p>
         </div>
         <div class="stack" style="margin-top:auto;gap:12px">
-          <a class="btn primary lg" href="/admin">Get started</a>
-          <a class="btn lg" href="/admin">Log in</a>
+          {props.loggedIn ? (
+            <a class="btn primary lg" href="/admin">Open dashboard</a>
+          ) : (
+            <>
+              <a class="btn primary lg" href="/admin">Get started</a>
+              <a class="btn lg" href="/admin">Log in</a>
+            </>
+          )}
         </div>
       </main>
     </Layout>

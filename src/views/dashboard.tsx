@@ -21,15 +21,24 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
         <header class="stack" style="padding:16px 20px 0;gap:6px;border-bottom:1px solid var(--line)">
           <div class="row" style="justify-content:space-between">
             <a class="wordmark" href="/admin">Creator Shoten</a>
-            <form action="/logout" method="post" style="margin:0">
-              <button aria-label="Log out" title="Log out" style="width:44px;height:44px;margin-right:-6px;border:none;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer">
+            {/* アバターはアカウントメニュー。押しただけでログアウトしない */}
+            <details class="acct">
+              <summary aria-label="Account menu" title="Account">
                 {props.me.avatar_url ? (
                   <img src={props.me.avatar_url} alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover" />
                 ) : (
                   <span style="width:32px;height:32px;border-radius:50%;background:var(--ph);display:block" />
                 )}
-              </button>
-            </form>
+              </summary>
+              <div class="acct-menu" role="menu">
+                <div class="t13 sub" style="padding:8px 14px 6px">@{props.me.handle}</div>
+                <a role="menuitem" href={`/${props.me.handle}`} target="_blank" rel="noopener">View my page</a>
+                <a role="menuitem" href="/admin/website">Settings</a>
+                <form action="/logout" method="post" style="margin:0" class="hair">
+                  <button role="menuitem" type="submit">Log out</button>
+                </form>
+              </div>
+            </details>
           </div>
           <nav aria-label="Main" class="row" style="gap:18px;overflow-x:auto">
             {TABS.map((t) => (

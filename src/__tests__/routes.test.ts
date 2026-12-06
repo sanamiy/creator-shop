@@ -43,6 +43,21 @@ describe("ログイン", () => {
     expect(res.headers.get("location")).toBe("/admin/connect");
   });
 
+  it("右上アイコンはアカウントメニューで、押しただけではログアウトしない", async () => {
+    const html = await (await t.req("/admin", { as: "inf1" })).text();
+    expect(html).toContain('aria-label="Account menu"');
+    expect(html).not.toContain('aria-label="Log out"');
+    expect(html).toMatch(/<form action="\/logout"[^>]*>\s*<button[^>]*>Log out<\/button>/);
+  });
+
+  it("ログイン中はトップにLog inを出さず、管理画面への導線を出す", async () => {
+    const out = await (await t.req("/")).text();
+    expect(out).toContain("Log in");
+    const inn = await (await t.req("/", { as: "inf1" })).text();
+    expect(inn).not.toContain("Log in");
+    expect(inn).toContain("Open dashboard");
+  });
+
   it("改ざんしたセッションは通らない", async () => {
     // 末尾の1文字はbase64の余りビットで、書き換えても同じバイト列になることがあるので、少し手前を書き換える
     const cookie = (await sessionCookie(t.env, "inf1")).replace(/.(?=.{4}$)/, (ch) => (ch === "A" ? "B" : "A"));
