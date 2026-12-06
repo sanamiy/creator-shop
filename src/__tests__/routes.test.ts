@@ -43,11 +43,15 @@ describe("ログイン", () => {
     expect(res.headers.get("location")).toBe("/admin/connect");
   });
 
-  it("右上アイコンはアカウントメニューで、押しただけではログアウトしない", async () => {
+  it("アイコンのメニューはなく、右上の歯車から Settings へ。Log out は Settings のいちばん下", async () => {
     const html = await (await t.req("/admin", { as: "inf1" })).text();
-    expect(html).toContain('aria-label="Account menu"');
-    expect(html).not.toContain('aria-label="Log out"');
-    expect(html).toMatch(/<form action="\/logout"[^>]*>\s*<button[^>]*>Log out<\/button>/);
+    expect(html).not.toContain('aria-label="Account menu"');
+    expect(html).not.toContain('class="acct');
+    expect(html).not.toContain('action="/logout"');
+    expect(html).toContain('href="/admin/website?from=content" aria-label="Settings"');
+    const settings = await (await t.req("/admin/website", { as: "inf1" })).text();
+    expect(settings).toMatch(/<form action="\/logout"[^>]*>\s*<button[^>]*>\s*Log out\s*<\/button>/);
+    expect(settings.lastIndexOf("Log out")).toBeGreaterThan(settings.indexOf('href="/admin/account"'));
   });
 
   it("ログイン中はトップにLog inを出さず、管理画面への導線を出す", async () => {
@@ -147,6 +151,14 @@ describe("公開ページ", () => {
     expect(link![2]).not.toContain("Instagram");
   });
 
+  it("管理画面の投稿一覧と確認待ちにも、Instagramのサムネイルを出す（商品の画像より優先）", async () => {
+    t.raw.prepare("UPDATE posts SET thumbnail_url='https://scontent.cdninstagram.com/p1.jpg' WHERE id='p1'").run();
+    const html = await (await t.req("/admin", { as: "inf1" })).text();
+    const imgs = html.match(/<img[^>]*src="https:\/\/scontent\.cdninstagram\.com\/p1\.jpg"[^>]*>/g) ?? [];
+    expect(imgs).toHaveLength(2);
+    for (const img of imgs) expect(img).toContain('referrerpolicy="no-referrer"');
+  });
+
   it("Amazonリンクを出すときは、規約で決まったアソシエイトの表示を入れる", async () => {
     t.raw.prepare("UPDATE posts SET status='published' WHERE id='p1'").run();
     t.raw
@@ -231,6 +243,22 @@ describe("アフィリエイトID（Amazon・楽天）", () => {
     expect(settings).toContain('href="/admin/account"');
   });
 
+  it("鉛筆の先と Settings はタブなしで、開いたタブへの戻るボタンがある", async () => {
+    const insights = await (await t.req("/admin/earnings", { as: "inf1" })).text();
+    expect(insights).toContain('href="/admin/profile?from=earnings"');
+    expect(insights).toContain('href="/admin/website?from=earnings"');
+    for (const path of ["/admin/profile?from=earnings", "/admin/website?from=earnings"]) {
+      const html = await (await t.req(path, { as: "inf1" })).text();
+      expect(html).not.toContain('aria-label="Main"');
+      expect(html).toContain('href="/admin/earnings" aria-label="Back"');
+    }
+    // 分からない from は Content へ
+    expect(await (await t.req("/admin/profile?from=toString", { as: "inf1" })).text()).toContain('href="/admin" aria-label="Back"');
+    const res = await t.req("/admin/profile", { ...t.form({ displayName: "A", theme: "light", from: "connections" }), as: "inf1" });
+    expect(res.headers.get("location")).toBe("/admin/profile?saved=1&from=connections");
+    expect(await (await t.req("/admin/account", { as: "inf1" })).text()).toContain('href="/admin/website" aria-label="Back"');
+  });
+
   it("プロフィール（名前・自己紹介・テーマ）を保存してもIDは消えない", async () => {
     const res = await t.req("/admin/profile", { ...t.form({ displayName: "新しい名前", bio: "", theme: "dark" }), as: "inf1" });
     expect(res.headers.get("location")).toBe("/admin/profile?saved=1");
@@ -278,16 +306,20 @@ describe("通知をオンにする案内", () => {
     expect(html).toMatch(/async function enable\(\)\{\s*var p=await Notification\.requestPermission\(\)/);
   });
 
-  it("ページのリンクはアイコンのメニューから開く・コピーする（設定画面にリンクのブロックは出さない）", async () => {
-    for (const path of ["/admin", "/admin/earnings", "/admin/website"]) {
+  it("ページのリンクは名前の下の View my page と Copy link から開く・コピーする", async () => {
+    for (const path of ["/admin", "/admin/earnings", "/admin/connections"]) {
       const html = await (await t.req(path, { as: "inf1" })).text();
       expect(html).toContain('href="/inf1_handle"');
-      expect(html).toContain('id="copy-page-link" data-path="/inf1_handle"');
+      expect(html).toContain('id="copy-page-link"');
+      // 貼る場所ごとの短い目印。Other は目印なし
+      for (const q of ["?from=ig", "?from=tt", "?from=x", ""]) expect(html).toContain(`data-path="/inf1_handle${q}"`);
       expect(html).toMatch(/class="admin-tag"[^>]*>Admin</);
       expect(html).toContain('aria-label="Main"');
       // 上は自分のサイト風（名前＋鉛筆）。サービス名のロゴは出さない
       expect(html).toContain("Name inf1");
-      expect(html).toContain('href="/admin/profile" aria-label="Edit profile"');
+      // 公開ページを開くボタンが名前の下に見えている
+      expect(html.match(/href="\/inf1_handle" target="_blank"/g)?.length).toBe(1);
+      expect(html).toMatch(/href="\/admin\/profile\?from=\w+" aria-label="Edit profile"/);
       expect(html).not.toContain('class="wordmark"');
     }
     expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain("Your posts");

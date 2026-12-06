@@ -93,6 +93,12 @@ function AmazonLink(props: { p: ProfileProduct }) {
  */
 const CLICK_JS = `(function(){function send(e){if(e.button>1)return;var a=e.target.closest&&e.target.closest('a[data-click]');if(!a)return;var b=new URLSearchParams({p:a.dataset.click});try{if(navigator.sendBeacon&&navigator.sendBeacon('/api/click',b))return}catch(_){}fetch('/api/click',{method:'POST',body:b,keepalive:true}).catch(function(){})}document.addEventListener('click',send);document.addEventListener('auxclick',send)})();`;
 
+/**
+ * ページが開かれたら、訪問元を数えるための情報だけを送る（Insights の訪問元）。
+ * URLの目印（?from= / utm_source=）は数えたあとアドレスバーから消し、そのまま共有されても次の人の訪問元が混ざらないようにする。
+ */
+const VIEW_JS = `(function(){var h=document.currentScript.dataset.h,u=new URL(location.href),q=u.searchParams,f=q.get('from')||q.get('utm_source')||'';var b=new URLSearchParams({h:h,f:f,r:document.referrer});try{if(!(navigator.sendBeacon&&navigator.sendBeacon('/api/view',b)))fetch('/api/view',{method:'POST',body:b,keepalive:true}).catch(function(){})}catch(_){}var ks=['from','utm_source','utm_medium','utm_campaign','utm_content','utm_term'];if(ks.some(function(k){return q.has(k)})){ks.forEach(function(k){q.delete(k)});var s=q.toString();history.replaceState(null,'',u.pathname+(s?'?'+s:'')+u.hash)}})();`;
+
 /** 8. 公開プロフィール（投稿はリンクカード。サムネイルはInstagramのURLを参照するだけで、画像・動画は保存しない） */
 export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string; amazonAssociate?: boolean }) {
   const inf = props.influencer;
@@ -174,6 +180,7 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
         </footer>
       </div>
       <script dangerouslySetInnerHTML={{ __html: CLICK_JS }} />
+      <script data-h={inf.handle} dangerouslySetInnerHTML={{ __html: VIEW_JS }} />
       <script
         dangerouslySetInnerHTML={{
           __html: `document.getElementById('share').addEventListener('click',function(e){var u=e.currentTarget.dataset.url;if(navigator.share){navigator.share({url:u,title:document.title}).catch(function(){})}else{navigator.clipboard.writeText(u)}});`,
