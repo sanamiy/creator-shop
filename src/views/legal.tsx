@@ -131,13 +131,13 @@ function privacyJa(): Section[] {
     },
     {
       h: "2. 取得する情報",
-      p: ["(1) Instagramとの連携で取得する情報（MetaのAPIを通じて、利用者が許可した範囲のみ）"],
+      p: ["(1) Instagramとの連携で取得する情報（Metaを通じて、利用者が許可した範囲のみ）"],
       ul: [
         "InstagramアカウントのID、ユーザー名、表示名、プロフィール画像のURL",
         "アクセストークン（本サービスが利用者の投稿を読み取るためのもの）",
         "Facebookのアプリ用ユーザーID（Metaからのデータ削除依頼に対応するため。取得できた場合のみ）",
-        "利用者自身の投稿の、メディアID、種類（画像・動画など）、キャプション、投稿へのリンク（permalink）、投稿日時、サムネイル画像のURL",
-        "画像や動画のファイルそのものはダウンロード・保存しません。サムネイルはInstagramが提供する期限付きのURLを保存し、表示のたびにInstagramのサーバーから読み込みます",
+        "利用者自身の投稿の、メディアID、種類（画像・動画など）、キャプション、投稿へのリンク、投稿日時、サムネイル画像のURL",
+        "画像や動画のファイルそのものはダウンロード・保存しません。サムネイルは画像の保存場所（URL）だけを持ち、表示のたびにInstagramから読み込みます",
         "フォロワー、ほかの人の投稿、ダイレクトメッセージ、コメントは取得しません",
       ],
     },
@@ -160,8 +160,8 @@ function privacyJa(): Section[] {
       h: "",
       p: ["(4) その他"],
       ul: [
-        "ブラウザ通知をオンにした場合：ブラウザが発行する通知の宛先（エンドポイントURL）と暗号鍵",
-        "ログイン状態を保つためのCookie（署名付き、有効期間30日）。広告やアクセス解析のためのCookieは使いません",
+        "ブラウザ通知をオンにした場合：通知を届けるためにブラウザが発行する宛先情報",
+        "ログイン状態を保つためのCookie。広告やアクセス解析のためのCookieは使いません",
         "サーバーの処理上記録されるIPアドレス、ブラウザの種類、アクセス日時、エラーの内容などの技術情報",
       ],
     },
@@ -186,12 +186,12 @@ function privacyJa(): Section[] {
       h: "4. 外部サービスへの送信・委託",
       p: ["本サービスは、次の外部サービスを使っています。各サービスには、目的に必要な範囲の情報だけを送ります。"],
       ul: [
-        "Meta Platforms, Inc.（Instagram API）：利用者の許可にもとづき、プロフィールと投稿の情報を取得します。",
-        "Anthropic, PBC（Claude API、米国）：商品を特定するため、キャプションの一言目、ハッシュタグ、メンションと、楽天市場の商品候補の名前・価格を送ります。キャプションの全文、画像、利用者のアカウント情報は送りません。[Anthropicのプライバシーポリシー](https://www.anthropic.com/legal/privacy)",
-        "楽天グループ株式会社（楽天ウェブサービス）：商品を検索するため、AIが読み取った検索語と、利用者の楽天アフィリエイトIDを送ります。[楽天グループの個人情報保護方針](https://corp.rakuten.co.jp/privacy/)",
-        "Cloudflare, Inc.（米国）：本サービスのサーバーとデータベースの運用に使っています。上記のすべての情報はCloudflareのサーバーに保存されます。",
+        "Meta Platforms, Inc.：Instagramとの連携のため、利用者の許可にもとづいてプロフィールと投稿の情報を取得します。",
+        "Anthropic, PBC（米国）：AIで投稿の商品を特定するため、キャプションの一言目、ハッシュタグ、メンションと、楽天市場の商品候補の名前・価格を送ります。キャプションの全文、画像、利用者のアカウント情報は送りません。[Anthropicのプライバシーポリシー](https://www.anthropic.com/legal/privacy)",
+        "楽天グループ株式会社：商品を検索するため、AIが読み取った検索語と、利用者の楽天アフィリエイトIDを送ります。[楽天グループの個人情報保護方針](https://corp.rakuten.co.jp/privacy/)",
+        "Cloudflare, Inc.（米国）：本サービスの運用基盤として使っています。上記の情報はCloudflareの設備に保存されます。",
         "ブラウザ提供元の通知サービス（Google、Apple、Mozillaなど）：通知をオンにした利用者に、暗号化した通知を届けるために使います。",
-        "Google Fonts（Google LLC）：画面の文字表示のため、フォントをGoogleのサーバーから読み込みます。その際、IPアドレスなどがGoogleに送られます。",
+        "Google LLC（米国）：画面の文字表示のためにGoogleのフォント配信を使っており、その際にIPアドレスなどがGoogleに送られます。",
       ],
     },
     {
@@ -208,7 +208,7 @@ function privacyJa(): Section[] {
       h: "6. 公開される情報",
       p: [
         "利用者の公開プロフィールページ（例：/ユーザー名）は、誰でも見ることができます。ページには、表示名、自己紹介、プロフィール画像、公開状態の投稿の一言目・サムネイル・Instagramの投稿へのリンク、商品リンクが表示されます。",
-        "商品の確信度が設定値（初期値0.8）以上の投稿は自動で公開され、それ未満の投稿は利用者が管理画面で確認してから公開します。公開した投稿は、管理画面からいつでも非表示にできます。",
+        "AIによる商品の判定が十分に確かな投稿は自動で公開され、それ以外の投稿は利用者が管理画面で確認してから公開します。公開した投稿は、管理画面からいつでも非表示にできます。",
       ],
     },
     {
@@ -223,7 +223,7 @@ function privacyJa(): Section[] {
       ul: [
         "利用者の情報は、Instagramの連携を続けている間保存します。",
         "利用者が管理画面で連携解除とデータ削除を行った場合、またはMetaの設定から本サービスを外した場合、データベースからただちに削除します。",
-        "サーバーの技術ログは、Cloudflareの保存期間が過ぎると自動で消えます。",
+        "サーバーの技術ログは、一定期間が過ぎると自動で消えます。",
         "削除を受け付けた記録（確認コード、日時、削除件数のみ。個人を特定できる情報は含みません）は残ります。",
       ],
     },
@@ -234,7 +234,7 @@ function privacyJa(): Section[] {
     {
       h: "10. 安全管理",
       p: [
-        "通信の暗号化（HTTPS）、署名付きCookieによる本人確認、本人以外がデータを見たり変えたりできないアクセス制限、APIキーなどの秘密情報の分離保管などの措置をとっています。",
+        "通信の暗号化、本人確認、本人以外がデータを見たり変えたりできないアクセス制限など、情報を守るための措置をとっています。",
       ],
     },
     {
@@ -268,13 +268,13 @@ function privacyEn(): Section[] {
     },
     {
       h: "2. Information we collect",
-      p: ["(1) From Instagram, through Meta's API, only within the permissions the user grants:"],
+      p: ["(1) From Instagram, through Meta, only within the permissions the user grants:"],
       ul: [
         "Instagram account ID, username, display name and profile picture URL",
         "An access token, used to read the user's own posts",
         "The app-scoped Facebook user ID, when available, so we can act on data deletion requests from Meta",
-        "For the user's own posts: media ID, media type, caption, permalink, timestamp and thumbnail URL",
-        "We do not download or store image or video files. We store Instagram's time-limited thumbnail URL, and the image is loaded from Instagram's servers each time it is shown",
+        "For the user's own posts: media ID, media type, caption, post link, timestamp and thumbnail location",
+        "We do not download or store image or video files. We keep only the thumbnail's location (URL), and the image is loaded from Instagram each time it is shown",
         "We do not collect followers, other people's posts, direct messages or comments",
       ],
     },
@@ -297,8 +297,8 @@ function privacyEn(): Section[] {
       h: "",
       p: ["(4) Other"],
       ul: [
-        "If the user turns on browser notifications: the push endpoint URL and encryption keys issued by the browser",
-        "A signed login cookie (valid for 30 days). We do not use advertising or analytics cookies",
+        "If the user turns on browser notifications: the delivery details issued by the browser",
+        "A login cookie. We do not use advertising or analytics cookies",
         "Technical data recorded by our servers, such as IP address, browser type, access time and error details",
       ],
     },
@@ -321,12 +321,12 @@ function privacyEn(): Section[] {
       h: "4. Third-party services",
       p: ["We use the following services and send each only what it needs:"],
       ul: [
-        "Meta Platforms, Inc. (Instagram API): to read the user's profile and posts with their permission.",
-        "Anthropic, PBC (Claude API, United States): to identify products, we send the first sentence of the caption, its hashtags and mentions, and the names and prices of Rakuten product candidates. We do not send the full caption, images or account details. [Anthropic Privacy Policy](https://www.anthropic.com/legal/privacy)",
-        "Rakuten Group, Inc. (Rakuten Web Service): to search for products, we send search keywords read by AI and the user's Rakuten affiliate ID. [Rakuten Privacy Policy](https://corp.rakuten.co.jp/privacy/en/)",
-        "Cloudflare, Inc. (United States): hosts our servers and database, where all the information above is stored.",
+        "Meta Platforms, Inc.: to connect Instagram and read the user's profile and posts with their permission.",
+        "Anthropic, PBC (United States): to identify products with AI, we send the first sentence of the caption, its hashtags and mentions, and the names and prices of Rakuten product candidates. We do not send the full caption, images or account details. [Anthropic Privacy Policy](https://www.anthropic.com/legal/privacy)",
+        "Rakuten Group, Inc.: to search for products, we send search keywords read by AI and the user's Rakuten affiliate ID. [Rakuten Privacy Policy](https://corp.rakuten.co.jp/privacy/en/)",
+        "Cloudflare, Inc. (United States): our hosting provider, where the information above is stored.",
         "Browser push services (Google, Apple, Mozilla, etc.): deliver encrypted notifications to users who turn them on.",
-        "Google Fonts (Google LLC): fonts are loaded from Google's servers, which receive the visitor's IP address.",
+        "Google LLC (United States): we use Google's font service, which receives the visitor's IP address.",
       ],
     },
     {
@@ -341,7 +341,7 @@ function privacyEn(): Section[] {
       h: "6. What is public",
       p: [
         "A user's profile page can be viewed by anyone. It shows the display name, bio, profile picture, and, for published posts, the first sentence, thumbnail, link to the Instagram post and product links.",
-        "Posts whose product match is at or above the confidence threshold (0.8 by default) are published automatically; others are published only after the user reviews them. Users can hide any post at any time.",
+        "Posts where the AI is confident about the product are published automatically; others are published only after the user reviews them. Users can hide any post at any time.",
       ],
     },
     {
@@ -356,7 +356,7 @@ function privacyEn(): Section[] {
       ul: [
         "We keep a user's information while their Instagram account stays connected.",
         "When the user disconnects and deletes their data in the dashboard, or removes the Service in Meta's settings, we delete it from our database immediately.",
-        "Server logs are deleted automatically after Cloudflare's retention period.",
+        "Server logs are deleted automatically after a limited period.",
         "We keep a record that a deletion was processed (confirmation code, time and count only; no personal information).",
       ],
     },
@@ -366,7 +366,7 @@ function privacyEn(): Section[] {
     },
     {
       h: "10. Security",
-      p: ["We use HTTPS, signed cookies for authentication, access controls so only the user can see or change their data, and separate storage of API keys and other secrets."],
+      p: ["We use encryption in transit, authentication, and access controls so only the user can see or change their data."],
     },
     {
       h: "11. Your rights",
@@ -412,7 +412,7 @@ function termsJa(): Section[] {
         "利用者のInstagramアカウントを連携し、利用者自身の投稿のキャプションとリンクを取り込みます。",
         "キャプションの一言目をAIで解析して紹介商品を特定し、楽天市場の商品を検索して、アフィリエイトリンクを作ります。",
         "利用者ごとの公開プロフィールページに、投稿へのリンクと商品リンクを掲載します。",
-        "商品の確信度が設定値（初期値0.8）以上の投稿は自動で公開され、それ未満の投稿は利用者の確認後に公開されます。",
+        "AIによる商品の判定が十分に確かな投稿は自動で公開され、それ以外の投稿は利用者の確認後に公開されます。",
         "新しい投稿を取り込んだとき、利用者が希望すればブラウザ通知で確認をお願いします。",
       ],
     },
@@ -473,7 +473,7 @@ function termsJa(): Section[] {
     },
     {
       h: "第11条（サービスの変更・中断・終了）",
-      p: ["運営者は、事前の通知なく本サービスの内容を変更し、または提供を中断・終了することがあります。InstagramのAPIや楽天ウェブサービスの仕様変更・停止により、機能が使えなくなることがあります。"],
+      p: ["運営者は、事前の通知なく本サービスの内容を変更し、または提供を中断・終了することがあります。InstagramやMeta、楽天などの外部サービスの仕様変更・停止により、機能が使えなくなることがあります。"],
     },
     {
       h: "第12条（免責）",
@@ -511,7 +511,7 @@ function termsEn(): Section[] {
         "You connect your Instagram account and we import the captions and links of your own posts.",
         "AI reads the first sentence of each caption to identify the product, searches Rakuten Ichiba, and creates affiliate links.",
         "We show links to your posts and the products on your public profile page.",
-        "Posts whose product match is at or above the confidence threshold (0.8 by default) are published automatically; others after you review them.",
+        "Posts where the AI is confident about the product are published automatically; others after you review them.",
         "If you opt in, we send a browser notification asking you to confirm new matches.",
       ],
     },
@@ -564,7 +564,7 @@ function termsEn(): Section[] {
     },
     {
       h: "11. Changes to the Service",
-      p: ["We may change, suspend or end the Service without notice. Features may stop working if the Instagram API or Rakuten Web Service changes or stops."],
+      p: ["We may change, suspend or end the Service without notice. Features may stop working if Instagram, Meta, Rakuten or other external services change or stop."],
     },
     {
       h: "12. Disclaimer",
@@ -632,7 +632,7 @@ function deletionJa(): Section[] {
       ul: [
         "Instagram上の投稿そのもの（本サービスはInstagramの投稿を変更・削除しません）",
         "楽天アフィリエイトの成果や報酬の記録（楽天グループが管理しています）",
-        "外部サービス（Anthropic、Cloudflareなど）が各社のポリシーに従って一定期間保持する処理記録",
+        "委託先の外部サービスが各社のポリシーに従って一定期間保持する処理記録",
         "削除を受け付けた記録（確認コード、日時、件数のみ。個人を特定できる情報は含みません）",
       ],
     },
@@ -679,7 +679,7 @@ function deletionEn(): Section[] {
       ul: [
         "Your posts on Instagram (the Service never changes or deletes them)",
         "Rakuten Affiliate sales and commission records (managed by Rakuten)",
-        "Processing records kept for a limited time by third-party services (Anthropic, Cloudflare, etc.) under their policies",
+        "Processing records kept for a limited time by our service providers under their policies",
         "A record that the deletion was processed (confirmation code, time and count only; no personal information)",
       ],
     },
