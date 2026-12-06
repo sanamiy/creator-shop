@@ -9,7 +9,6 @@ import { getVapid, notifyInfluencer } from "./lib/webpush";
 import {
   ContentPage,
   EarningsPage,
-  GuidesPage,
   HomePage,
   PostReviewPage,
   WebsitePage,
@@ -337,11 +336,6 @@ app.post("/admin/posts/:id", async (c) => {
     await setStatus("hidden").run();
   }
   return c.redirect("/admin", 303);
-});
-
-app.get("/admin/guides", async (c) => {
-  const me = await loadMe(c);
-  return me ? c.html(<GuidesPage me={me} />) : toConnect(c);
 });
 
 app.get("/admin/earnings", async (c) => {

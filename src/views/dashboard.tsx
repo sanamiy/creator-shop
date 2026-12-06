@@ -3,11 +3,10 @@ import { IconChevronLeft, IconChevronRight, IconPlay, IconTag } from "./icons";
 import { Layout } from "./layout";
 import { LegalLinks } from "./legal";
 
-export type Tab = "home" | "content" | "guides" | "earnings" | "website";
+export type Tab = "home" | "content" | "earnings" | "website";
 const TABS: { id: Tab; label: string; href: string }[] = [
   { id: "home", label: "Home", href: "/admin" },
   { id: "content", label: "Content", href: "/admin/content" },
-  { id: "guides", label: "Guides", href: "/admin/guides" },
   { id: "earnings", label: "Earnings", href: "/admin/earnings" },
   { id: "website", label: "Website", href: "/admin/website" },
 ];
@@ -244,7 +243,7 @@ export function ContentPage(props: {
   );
 }
 
-// ---------- 投稿の確認（Guide editor のレイアウトを流用） ----------
+// ---------- 投稿の確認 ----------
 
 export type ReviewCandidate = { id: string; title: string; price: number | null; image_url: string | null; selected: number; provider: string };
 
@@ -361,29 +360,7 @@ function AmazonSearchLink(props: { postId: string; link?: ReviewCandidate }) {
   );
 }
 
-// ---------- 4. Guides / 6. Earnings（見た目のみ） ----------
-
-export function GuidesPage(props: { me: Me }) {
-  return (
-    <Shell tab="guides" me={props.me} title="Guides">
-      <div class="row" style="justify-content:space-between">
-        <h1 class="h1">Guides</h1>
-        <span class="btn soon" style="min-height:40px">New with AI</span>
-      </div>
-      <div class="chips">
-        <span class="chip on">Drafts 0</span>
-        <span class="chip">Live 0</span>
-        <span class="chip">All</span>
-      </div>
-      <div class="panel stack" style="gap:6px">
-        <div class="h2">Guides are coming soon</div>
-        <p class="t14 sub" style="line-height:1.5">
-          Soon, AI will turn several of your posts into one shoppable guide you can edit and publish. For now, each post appears on your website with its product link.
-        </p>
-      </div>
-    </Shell>
-  );
-}
+// ---------- 6. Earnings（見た目のみ） ----------
 
 export function EarningsPage(props: { me: Me }) {
   return (
