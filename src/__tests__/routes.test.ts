@@ -138,6 +138,14 @@ describe("公開ページ", () => {
     expect(html).toMatch(/<img src="https:\/\/scontent\.cdninstagram\.com\/p1\.jpg"[^>]*referrerpolicy="no-referrer"/);
   });
 
+  it("管理画面の投稿一覧と確認待ちにも、Instagramのサムネイルを出す（商品の画像より優先）", async () => {
+    t.raw.prepare("UPDATE posts SET thumbnail_url='https://scontent.cdninstagram.com/p1.jpg' WHERE id='p1'").run();
+    const html = await (await t.req("/admin", { as: "inf1" })).text();
+    const imgs = html.match(/<img[^>]*src="https:\/\/scontent\.cdninstagram\.com\/p1\.jpg"[^>]*>/g) ?? [];
+    expect(imgs).toHaveLength(2);
+    for (const img of imgs) expect(img).toContain('referrerpolicy="no-referrer"');
+  });
+
   it("Amazonリンクを出すときは、規約で決まったアソシエイトの表示を入れる", async () => {
     t.raw.prepare("UPDATE posts SET status='published' WHERE id='p1'").run();
     t.raw
