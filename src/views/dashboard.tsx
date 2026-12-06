@@ -1,8 +1,9 @@
 import type { Child } from "hono/jsx";
 import { guideUrl } from "./guide";
-import { IconChevronLeft, IconChevronRight, IconPencil, IconPlay, IconTag } from "./icons";
+import { IconChevronLeft, IconChevronRight, IconGear, IconPencil, IconPlay, IconTag } from "./icons";
 import { Layout } from "./layout";
 import { RANGES, type ClickInsights, type Range } from "../lib/clicks";
+import { SOURCE_LABEL } from "../lib/sources";
 import { LegalLinks } from "./legal";
 
 /** タブは「Content（ページに出す投稿とリンクの編集）」「Insights（数字）」「Connections（Instagram・Amazon・楽天）」の3つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
@@ -17,8 +18,8 @@ export type Me = { handle: string; display_name: string | null; avatar_url: stri
 
 /**
  * 管理画面共通のヘッダー。上は公開ページと同じつくり（中央にアイコンと名前）にして「自分のサイト」を編集している感覚にする。
- * 左上は公開ページの「PR」の位置に「Admin」、右上は共有ボタンの位置に鉛筆（名前・自己紹介・テーマの編集へ）。
- * アイコンを押すとアカウントメニュー（View my page / Copy link / Settings / Log out）。その下にタブ。
+ * 左上は公開ページの「PR」の位置に「Admin」、右上に歯車（Settings: 通知・言語・データ削除・ログアウト）と鉛筆（プロフィール編集）。
+ * アイコンと名前は表示だけ。名前の下に「View my page」と「Copy link」（貼る場所を選んでコピー）。その下にタブ。
  */
 export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; children: Child; pad?: string }) {
   const name = props.me.display_name || props.me.handle;
@@ -28,34 +29,42 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
         <header class="stack" style="padding:0 20px;border-bottom:1px solid var(--line)">
           <div class="row" style="height:52px;justify-content:space-between;margin:0 -8px">
             <span class="admin-tag" title="管理画面 / Admin">Admin</span>
-            <a class="icon-btn" href="/admin/profile" aria-label="Edit profile" title="Edit profile">
-              <IconPencil />
-            </a>
+            <div class="row" style="gap:0">
+              <a class="icon-btn" href={`/admin/website?from=${props.tab}`} aria-label="Settings" title="Settings">
+                <IconGear />
+              </a>
+              <a class="icon-btn" href={`/admin/profile?from=${props.tab}`} aria-label="Edit profile" title="Edit profile">
+                <IconPencil />
+              </a>
+            </div>
           </div>
           <div class="stack" style="align-items:center;gap:8px;text-align:center;padding-bottom:4px">
-            {/* アイコンはアカウントメニュー。押しただけでログアウトしない */}
-            <details class="acct hero">
-              <summary aria-label="Account menu" title="Account">
-                {props.me.avatar_url ? (
-                  <img src={props.me.avatar_url} alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;display:block" />
-                ) : (
-                  <span style="width:64px;height:64px;border-radius:50%;background:var(--ph);display:block" />
-                )}
-              </summary>
-              <div class="acct-menu" role="menu">
-                <div class="t13 sub" style="padding:8px 14px 6px">@{props.me.handle}</div>
-                <a role="menuitem" href={`/${props.me.handle}`} target="_blank" rel="noopener">View my page</a>
-                {/* Instagramのプロフィールに貼るリンク。コピーしたらトーストで知らせる */}
-                <button role="menuitem" type="button" id="copy-page-link" data-path={`/${props.me.handle}`}>
-                  Copy link
-                </button>
-                <a role="menuitem" href="/admin/website">Settings</a>
-                <form action="/logout" method="post" style="margin:0" class="hair">
-                  <button role="menuitem" type="submit">Log out</button>
-                </form>
-              </div>
-            </details>
+            {props.me.avatar_url ? (
+              <img src={props.me.avatar_url} alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;display:block" />
+            ) : (
+              <span style="width:64px;height:64px;border-radius:50%;background:var(--ph);display:block" />
+            )}
             <div style="font-size:20px;font-weight:700;line-height:1.15;letter-spacing:-0.02em">{name}</div>
+            <div class="row" style="gap:8px;justify-content:center;width:100%;position:relative">
+              {/* 見に来る人が開く公開ページ */}
+              <a class="chip" href={`/${props.me.handle}`} target="_blank" rel="noopener" style="min-height:32px;font-size:13px">
+                View my page
+              </a>
+              {/* 貼る場所ごとに目印（?from=）付きのリンクをコピーする。Insights の訪問元がその場所として数えられる */}
+              <details class="copy-link" id="copy-page-link">
+                <summary class="chip" style="min-height:32px;font-size:13px">Copy link</summary>
+                <div class="copy-menu" role="group" aria-label="Copy link for">
+                  <div class="t12 sub">Copy link for</div>
+                  <div class="chips">
+                    {COPY_PLACES.map((p) => (
+                      <button type="button" class="chip" data-path={`/${props.me.handle}${p.q}`}>
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </details>
+            </div>
           </div>
           <nav aria-label="Main" class="row" style="gap:18px;overflow-x:auto">
             {TABS.map((t) => (
@@ -83,8 +92,45 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
   );
 }
 
-/** アカウントメニューの「Copy link」: 自分のページのURLをコピーし、メニューを閉じてトーストを出す */
-const COPY_LINK_JS = `document.getElementById('copy-page-link')?.addEventListener('click',function(e){var b=e.currentTarget;var url=new URL(b.dataset.path,location.origin).href;
+/** タブから開いた編集画面の戻り先。from が分からないときは Content */
+export const BACK: Record<string, string> = { content: "/admin", earnings: "/admin/earnings", connections: "/admin/connections" };
+export const backHref = (from?: string) => (from && Object.hasOwn(BACK, from) ? BACK[from] : "/admin");
+
+/** 鉛筆やメニューから開く画面（プロフィール編集・設定・データ削除）。タブは出さず、左上の戻るボタンと見出しだけ */
+export function EditShell(props: { title: string; back: string; flash?: string; children: Child }) {
+  return (
+    <Layout title={`${props.title} · Creator Shoten`}>
+      <div class="frame">
+        <header class="row" style="height:56px;padding:0 12px 0 4px;border-bottom:1px solid var(--line);justify-content:space-between">
+          <a href={props.back} aria-label="Back" class="row" style="width:44px;height:44px;justify-content:center;color:var(--ink)">
+            <IconChevronLeft />
+          </a>
+          <h1 class="t15" style="font-weight:600">{props.title}</h1>
+          <span style="width:44px" aria-hidden="true" />
+        </header>
+        <main class="stack" style="padding:20px 20px 32px;gap:28px">
+          {props.children}
+        </main>
+        {props.flash && (
+          <div class="toast" role="status">
+            {props.flash}
+          </div>
+        )}
+      </div>
+    </Layout>
+  );
+}
+
+/** 貼る場所の選択肢。目印は短く（公開ページは目印を数えたあとアドレスバーから消す）。Other は目印なしの今までのリンク */
+const COPY_PLACES = [
+  { label: "Instagram", q: "?from=ig" },
+  { label: "TikTok", q: "?from=tt" },
+  { label: "X", q: "?from=x" },
+  { label: "Other", q: "" },
+];
+
+/** ヘッダーの「Copy link」: 貼る場所を選ぶと、その場所用の自分のページのURLをコピーし、選択肢を閉じてトーストを出す */
+const COPY_LINK_JS = `document.getElementById('copy-page-link')?.addEventListener('click',function(e){var b=e.target.closest('button[data-path]');if(!b)return;var url=new URL(b.dataset.path,location.origin).href;
 function toast(m){var o=document.querySelector('.toast');if(o)o.remove();var t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=m;(document.querySelector('.frame')||document.body).appendChild(t)}
 navigator.clipboard.writeText(url).then(function(){b.closest('details').open=false;toast('Link copied')},function(){toast("Couldn't copy the link")})});`;
 
@@ -335,7 +381,7 @@ const RANGE_LABEL: Record<Range, { chip: string; title: string }> = {
 };
 const clicksText = (n: number) => `${n.toLocaleString()} ${n === 1 ? "click" : "clicks"}`;
 
-/** Insights: 数字を見るページ。投稿・公開中・商品リンクの数と、商品リンクのクリック数（合計・推移・よく押された投稿と商品） */
+/** Insights: 数字を見るページ。投稿・公開中・商品リンクの数と、クリック数（合計・推移）、閲覧数とクリック率、訪問元、よく押された投稿と商品 */
 export function EarningsPage(props: { me: Me; counts: { posts: number; live: number; picks: number }; clicks: ClickInsights }) {
   const k = props.clicks;
   const max = Math.max(0, ...k.bars.map((b) => b.clicks));
@@ -366,8 +412,14 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
         <div class="stack" style="gap:6px">
           <div class="t13 sub">Clicks · {RANGE_LABEL[k.range].title}</div>
           <h1 class="big">{k.total.toLocaleString()}</h1>
+          {k.views > 0 && (
+            <div class="t13 sub">
+              {k.views.toLocaleString()} {k.views === 1 ? "view" : "views"}
+              {k.total <= k.views && ` · ${Math.round((k.total / k.views) * 100)}% click rate`}
+            </div>
+          )}
         </div>
-        {k.everClicked && (
+        {k.everSeen && (
           <div class="stack" style="gap:6px">
             <div class="bars" role="img" aria-label={`${RANGE_LABEL[k.range].title}: ${clicksText(k.total)}`}>
               {k.bars.map((b) => (
@@ -382,9 +434,25 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
             </div>
           </div>
         )}
-        {!k.everClicked && <p class="t14 sub">When visitors tap a product on your page, the clicks show up here.</p>}
-        {k.everClicked && k.total === 0 && <p class="t14 sub">No clicks in this period.</p>}
+        {!k.everSeen && <p class="t14 sub">When people visit your page or tap a product, the numbers show up here.</p>}
+        {k.everSeen && k.total === 0 && k.views === 0 && <p class="t14 sub">No visits in this period.</p>}
       </div>
+      {k.sources.length > 0 && (
+        <div class="stack" id="sources">
+          <h2 class="h2" style="margin-bottom:4px">Where visitors came from</h2>
+          {k.sources.map((r) => (
+            <div class="kv" style="gap:12px;padding:10px 0">
+              <div class="stack" style="gap:6px;flex:1;min-width:0">
+                <div style="font-weight:500">{SOURCE_LABEL[r.source] ?? r.source}</div>
+                <div style="height:4px;border-radius:2px;background:var(--panel)">
+                  <div style={`height:4px;border-radius:2px;background:var(--ink);width:${Math.max(2, Math.round((r.views / k.views) * 100))}%`} />
+                </div>
+              </div>
+              <div class="t14" style="font-weight:600;white-space:nowrap;min-width:40px;text-align:right">{r.views.toLocaleString()}</div>
+            </div>
+          ))}
+        </div>
+      )}
       {k.topPosts.length > 0 && (
         <div class="stack" id="top-posts">
           <h2 class="h2" style="margin-bottom:4px">Top posts</h2>
@@ -505,15 +573,16 @@ export function ConnectionsPage(props: {
 }
 
 /** プロフィール編集（右上の鉛筆から。タブはない）: 名前・自己紹介・テーマ */
-export function ProfileEditPage(props: { me: Me & { bio: string | null; theme: string }; flash?: string }) {
+export function ProfileEditPage(props: { me: Me & { bio: string | null; theme: string }; from?: string; flash?: string }) {
   const themes = [
     { id: "light", label: "Light", swatch: "#FFFFFF", ink: "#111111" },
     { id: "dark", label: "Dark", swatch: "#111111", ink: "#F5F5F5" },
     { id: "paper", label: "Paper", swatch: "#F6F1E7", ink: "#1F1B16" },
   ];
   return (
-    <Shell tab="profile" me={props.me} title="Edit profile" flash={props.flash} pad="20px 20px 32px">
+    <EditShell title="Edit profile" back={backHref(props.from)} flash={props.flash}>
       <form action="/admin/profile" method="post" class="stack" style="gap:28px;margin:0">
+        {props.from && <input type="hidden" name="from" value={props.from} />}
         <div class="stack" style="gap:12px">
           <div class="field">
             <label for="site-name">Name</label>
@@ -550,14 +619,14 @@ export function ProfileEditPage(props: { me: Me & { bio: string | null; theme: s
           __html: `document.querySelectorAll('input[name=theme]').forEach(function(r){r.addEventListener('change',function(){document.querySelectorAll('input[name=theme]').forEach(function(x){x.parentElement.style.border=x.checked?'1.5px solid var(--ink)':'1px solid var(--line)'})})});`,
         }}
       />
-    </Shell>
+    </EditShell>
   );
 }
 
-/** 設定（アイコンメニューの Settings から）: 通知、言語、連携解除とデータ削除。プロフィールは鉛筆、連携は Connections タブ */
-export function WebsitePage(props: { me: Me; flash?: string }) {
+/** 設定（ヘッダーの歯車から）: 通知、言語、連携解除とデータ削除。プロフィールは鉛筆、連携は Connections タブ */
+export function WebsitePage(props: { me: Me; from?: string; flash?: string }) {
   return (
-    <Shell tab="website" me={props.me} title="Settings" flash={props.flash} pad="20px 20px 32px">
+    <EditShell title="Settings" back={backHref(props.from)} flash={props.flash}>
       <PushSetting />
       <div class="stack">
         <h2 class="h2" style="margin-bottom:6px">Languages</h2>
@@ -582,7 +651,13 @@ export function WebsitePage(props: { me: Me; flash?: string }) {
         </a>
         <LegalLinks />
       </div>
-    </Shell>
+      {/* ログアウトは設定のいちばん下 */}
+      <form action="/logout" method="post" style="margin:0">
+        <button class="btn lg" type="submit" style="width:100%">
+          Log out
+        </button>
+      </form>
+    </EditShell>
   );
 }
 
