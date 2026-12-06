@@ -128,7 +128,6 @@ export function ContentPage(props: {
   review: ReviewItem[];
   lastSyncedAt: string | null;
   syncError: string | null;
-  hasAffiliateId: boolean;
   /** 取り込み直後や確認待ちがあるとき。通知がまだオフなら、オンにするかを一度だけ尋ねる */
   askPush?: boolean;
   posts: ContentPost[];
@@ -145,15 +144,6 @@ export function ContentPage(props: {
     <Shell tab="content" me={props.me} title="Content" flash={props.flash} pad="20px 0 32px">
       <div class="stack" style="padding:0 20px;gap:20px">
         {props.syncError && <p class="notice err">Sync error: {props.syncError}</p>}
-        {!props.hasAffiliateId && (
-          <a class="list-row" href="/admin/website#affiliate" style="border-top:1px solid var(--line)">
-            <Thumb />
-            <div class="stack" style="gap:4px;min-width:0">
-              <div class="title">Add your affiliate ID</div>
-              <div class="t13 sub">Amazon or Rakuten. Needed before product links can be added</div>
-            </div>
-          </a>
-        )}
         <div class="stack" style="gap:4px" id="review">
           <h2 class="h2">To review</h2>
           {props.review.length === 0 && (
@@ -335,10 +325,21 @@ function AmazonSearchLink(props: { postId: string; link?: ReviewCandidate }) {
 
 // ---------- 6. Earnings（見た目のみ） ----------
 
-/** Insights: 数字を見るページ（投稿・公開中・商品リンクの数と、収益） */
-export function EarningsPage(props: { me: Me; counts: { posts: number; live: number; picks: number } }) {
+/** Insights: 数字を見るページ（投稿・公開中・商品リンクの数と、収益）。収益の元になるアフィリエイトIDもここで入れる */
+export function EarningsPage(props: {
+  me: Me;
+  counts: { posts: number; live: number; picks: number };
+  siteUrl: string;
+  /** 入力欄に出す値（入力エラーのときは打った内容） */
+  affiliate: { amazon: string; rakuten: string };
+  /** 保存済みの値（「Added」の表示に使う） */
+  saved: { amazon: string; rakuten: string };
+  errors?: { amazon?: string; rakuten?: string };
+  flash?: string;
+}) {
+  const shortUrl = props.siteUrl.replace(/^https?:\/\//, "");
   return (
-    <Shell tab="earnings" me={props.me} title="Insights">
+    <Shell tab="earnings" me={props.me} title="Insights" flash={props.flash}>
       <div class="stats">
         <div>
           <div class="v">{props.counts.posts.toLocaleString()}</div>
@@ -374,6 +375,35 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
           Open Rakuten Affiliate
         </a>
       </div>
+      <form action="/admin/affiliate" method="post" class="stack" style="gap:16px;margin:0" id="affiliate">
+        <div class="stack" style="gap:4px">
+          <h2 class="h2">Affiliate IDs</h2>
+          <p class="t13 sub" style="line-height:1.5">Links on your page use your own IDs, so commission goes to you. Add one or both.</p>
+        </div>
+        <AffiliateField
+          id="amazon-id"
+          name="amazonTrackingId"
+          label="Amazon tracking ID"
+          value={props.affiliate.amazon}
+          added={!!props.saved.amazon && props.saved.amazon === props.affiliate.amazon}
+          placeholder="yourname-22"
+          error={props.errors?.amazon}
+          hint={`Find it at the top right of Amazon Associates. Also add ${shortUrl} to your Associates website list.`}
+          link={{ href: "https://affiliate.amazon.co.jp/", label: "Open Amazon Associates" }}
+        />
+        <AffiliateField
+          id="rakuten-id"
+          name="rakutenAffiliateId"
+          label="Rakuten affiliate ID"
+          value={props.affiliate.rakuten}
+          added={!!props.saved.rakuten && props.saved.rakuten === props.affiliate.rakuten}
+          placeholder="0ea62065.34400275.0ea62066.204f04c0"
+          error={props.errors?.rakuten}
+          hint="Find it under Affiliate ID on Rakuten Web Service."
+          link={{ href: "https://webservice.rakuten.co.jp/", label: "Open Rakuten Web Service" }}
+        />
+        <button class="btn primary lg">Save</button>
+      </form>
     </Shell>
   );
 }
@@ -428,22 +458,13 @@ function AffiliateField(props: {
   );
 }
 
-export function WebsitePage(props: {
-  me: Me & { bio: string | null; theme: string };
-  siteUrl: string;
-  /** 入力欄に出す値（入力エラーのときは打った内容） */
-  affiliate: { amazon: string; rakuten: string };
-  /** 保存済みの値（「Added」の表示に使う） */
-  saved: { amazon: string; rakuten: string };
-  flash?: string;
-  errors?: { amazon?: string; rakuten?: string };
-}) {
+/** 設定: 名前・自己紹介・テーマ（鉛筆から）、通知、言語、連携解除。アフィリエイトIDは Insights に置く */
+export function WebsitePage(props: { me: Me & { bio: string | null; theme: string }; flash?: string }) {
   const themes = [
     { id: "light", label: "Light", swatch: "#FFFFFF", ink: "#111111" },
     { id: "dark", label: "Dark", swatch: "#111111", ink: "#F5F5F5" },
     { id: "paper", label: "Paper", swatch: "#F6F1E7", ink: "#1F1B16" },
   ];
-  const shortUrl = props.siteUrl.replace(/^https?:\/\//, "");
   return (
     <Shell tab="website" me={props.me} title="Website" flash={props.flash} pad="20px 20px 32px">
       <form action="/admin/website" method="post" class="stack" style="gap:28px;margin:0">
@@ -476,34 +497,6 @@ export function WebsitePage(props: {
               </label>
             ))}
           </div>
-        </div>
-        <div class="stack" style="gap:16px" id="affiliate">
-          <div class="stack" style="gap:4px">
-            <h2 class="h2">Affiliate IDs</h2>
-            <p class="t13 sub" style="line-height:1.5">Links on your page use your own IDs, so commission goes to you. Add one or both.</p>
-          </div>
-          <AffiliateField
-            id="amazon-id"
-            name="amazonTrackingId"
-            label="Amazon tracking ID"
-            value={props.affiliate.amazon}
-            added={!!props.saved.amazon && props.saved.amazon === props.affiliate.amazon}
-            placeholder="yourname-22"
-            error={props.errors?.amazon}
-            hint={`Find it at the top right of Amazon Associates. Also add ${shortUrl} to your Associates website list.`}
-            link={{ href: "https://affiliate.amazon.co.jp/", label: "Open Amazon Associates" }}
-          />
-          <AffiliateField
-            id="rakuten-id"
-            name="rakutenAffiliateId"
-            label="Rakuten affiliate ID"
-            value={props.affiliate.rakuten}
-            added={!!props.saved.rakuten && props.saved.rakuten === props.affiliate.rakuten}
-            placeholder="0ea62065.34400275.0ea62066.204f04c0"
-            error={props.errors?.rakuten}
-            hint="Find it under Affiliate ID on Rakuten Web Service."
-            link={{ href: "https://webservice.rakuten.co.jp/", label: "Open Rakuten Web Service" }}
-          />
         </div>
         <button class="btn primary lg">Save</button>
       </form>
