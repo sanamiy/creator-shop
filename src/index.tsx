@@ -7,7 +7,8 @@ import { amazonSearchUrl, isValidAmazonTag } from "./lib/affiliate/amazon";
 import { isValidRakutenAffiliateId } from "./lib/affiliate/rakuten";
 import { amazonTagFor, checkForNewPosts, notifyNewPosts, refreshAmazonLinks, refreshExpiringTokens, syncInfluencer } from "./lib/sync";
 import { getVapid, notifyInfluencer } from "./lib/webpush";
-import { clickInsights, recordClick, RANGES, type Range } from "./lib/clicks";
+import { clickInsights, recordClick, recordView, RANGES, type Range } from "./lib/clicks";
+import { classifySource, isBot } from "./lib/sources";
 import {
   BACK,
   ConnectionsPage,
@@ -505,7 +506,28 @@ app.post("/api/push/test", async (c) => {
 app.post("/api/click", async (c) => {
   const form = await c.req.formData().catch(() => null);
   const id = form?.get("p");
-  if (typeof id === "string" && id.length > 0 && id.length <= 64) await recordClick(c.env, id).catch((e) => console.warn("click", String(e)));
+  if (typeof id === "string" && id.length > 0 && id.length <= 64 && !isBot(c.req.header("user-agent"))) {
+    const own = (await getSession(c))?.influencerId;
+    await recordClick(c.env, id, new Date(), own).catch((e) => console.warn("click", String(e)));
+  }
+  return c.body(null, 204);
+});
+
+/**
+ * 公開ページが開かれたときに、ページの小さなスクリプトが送ってくる（sendBeacon）。
+ * 届くのはページの持ち主（h）、URLの目印（f: ?from= / utm_source=）、参照元（r）。保存するのは訪問元の分類と日ごとの回数だけ。
+ * ボットと、持ち主本人がログインした状態で開いたときは数えない。
+ */
+app.post("/api/view", async (c) => {
+  const form = await c.req.formData().catch(() => null);
+  const field = (k: string, max: number) => String(form?.get(k) ?? "").slice(0, max);
+  const handle = field("h", 80).toLowerCase();
+  if (!handle || isBot(c.req.header("user-agent"))) return c.body(null, 204);
+  const inf = await c.env.DB.prepare("SELECT id FROM influencers WHERE handle = ?1").bind(handle).first<{ id: string }>();
+  if (inf && (await getSession(c))?.influencerId !== inf.id) {
+    const source = classifySource({ marker: field("f", 40), referrer: field("r", 500), selfHost: new URL(c.req.url).hostname });
+    await recordView(c.env, inf.id, source).catch((e) => console.warn("view", String(e)));
+  }
   return c.body(null, 204);
 });
 

@@ -43,11 +43,15 @@ describe("ログイン", () => {
     expect(res.headers.get("location")).toBe("/admin/connect");
   });
 
-  it("右上アイコンはアカウントメニューで、押しただけではログアウトしない", async () => {
+  it("アイコンのメニューはなく、右上の歯車から Settings へ。Log out は Settings のいちばん下", async () => {
     const html = await (await t.req("/admin", { as: "inf1" })).text();
-    expect(html).toContain('aria-label="Account menu"');
-    expect(html).not.toContain('aria-label="Log out"');
-    expect(html).toMatch(/<form action="\/logout"[^>]*>\s*<button[^>]*>Log out<\/button>/);
+    expect(html).not.toContain('aria-label="Account menu"');
+    expect(html).not.toContain('class="acct');
+    expect(html).not.toContain('action="/logout"');
+    expect(html).toContain('href="/admin/website?from=content" aria-label="Settings"');
+    const settings = await (await t.req("/admin/website", { as: "inf1" })).text();
+    expect(settings).toMatch(/<form action="\/logout"[^>]*>\s*<button[^>]*>\s*Log out\s*<\/button>/);
+    expect(settings.lastIndexOf("Log out")).toBeGreaterThan(settings.indexOf('href="/admin/account"'));
   });
 
   it("ログイン中はトップにLog inを出さず、管理画面への導線を出す", async () => {
@@ -285,17 +289,19 @@ describe("通知をオンにする案内", () => {
     expect(html).toMatch(/async function enable\(\)\{\s*var p=await Notification\.requestPermission\(\)/);
   });
 
-  it("ページのリンクはアイコンのメニューから開く・コピーする（設定画面にリンクのブロックは出さない）", async () => {
+  it("ページのリンクは名前の下の View my page と Copy link から開く・コピーする", async () => {
     for (const path of ["/admin", "/admin/earnings", "/admin/connections"]) {
       const html = await (await t.req(path, { as: "inf1" })).text();
       expect(html).toContain('href="/inf1_handle"');
-      expect(html).toContain('id="copy-page-link" data-path="/inf1_handle"');
+      expect(html).toContain('id="copy-page-link"');
+      // 貼る場所ごとの短い目印。Other は目印なし
+      for (const q of ["?from=ig", "?from=tt", "?from=x", ""]) expect(html).toContain(`data-path="/inf1_handle${q}"`);
       expect(html).toMatch(/class="admin-tag"[^>]*>Admin</);
       expect(html).toContain('aria-label="Main"');
       // 上は自分のサイト風（名前＋鉛筆）。サービス名のロゴは出さない
       expect(html).toContain("Name inf1");
-      // 公開ページを開くボタンが名前の下に見えている（メニューの中にもある）
-      expect(html.match(/href="\/inf1_handle" target="_blank"/g)?.length).toBe(2);
+      // 公開ページを開くボタンが名前の下に見えている
+      expect(html.match(/href="\/inf1_handle" target="_blank"/g)?.length).toBe(1);
       expect(html).toMatch(/href="\/admin\/profile\?from=\w+" aria-label="Edit profile"/);
       expect(html).not.toContain('class="wordmark"');
     }
