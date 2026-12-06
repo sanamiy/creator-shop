@@ -210,9 +210,21 @@ describe("アフィリエイトID（Amazon・楽天）", () => {
     expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain("Add your affiliate ID");
   });
 
-  it("設定（名前・自己紹介・テーマ）を保存してもIDは消えない", async () => {
-    const res = await t.req("/admin/website", { ...t.form({ displayName: "新しい名前", bio: "", theme: "dark" }), as: "inf1" });
-    expect(res.headers.get("location")).toBe("/admin/website?saved=1");
+  it("鉛筆の先はプロフィール（名前・自己紹介・テーマ）だけ。通知とデータ削除はメニューの Settings に", async () => {
+    const profile = await (await t.req("/admin/profile", { as: "inf1" })).text();
+    expect(profile).toContain('name="displayName"');
+    expect(profile).toContain('name="theme"');
+    expect(profile).not.toContain('id="push-switch"');
+    expect(profile).not.toContain('href="/admin/account"');
+    const settings = await (await t.req("/admin/website", { as: "inf1" })).text();
+    expect(settings).not.toContain('name="displayName"');
+    expect(settings).toContain('id="push-switch"');
+    expect(settings).toContain('href="/admin/account"');
+  });
+
+  it("プロフィール（名前・自己紹介・テーマ）を保存してもIDは消えない", async () => {
+    const res = await t.req("/admin/profile", { ...t.form({ displayName: "新しい名前", bio: "", theme: "dark" }), as: "inf1" });
+    expect(res.headers.get("location")).toBe("/admin/profile?saved=1");
     expect(t.raw.prepare("SELECT display_name, theme FROM influencers WHERE id='inf1'").get()).toEqual({ display_name: "新しい名前", theme: "dark" });
     expect(t.raw.prepare("SELECT credentials FROM affiliate_accounts WHERE provider='rakuten' AND influencer_id='inf1'").get()).toEqual({ credentials: JSON.stringify({ affiliateId: "own-inf1" }) });
   });
@@ -266,7 +278,7 @@ describe("通知をオンにする案内", () => {
       expect(html).toContain('aria-label="Main"');
       // 上は自分のサイト風（名前＋鉛筆）。サービス名のロゴは出さない
       expect(html).toContain("Name inf1");
-      expect(html).toContain('href="/admin/website#profile" aria-label="Edit my page"');
+      expect(html).toContain('href="/admin/profile" aria-label="Edit profile"');
       expect(html).not.toContain('class="wordmark"');
     }
     expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain("Your posts");

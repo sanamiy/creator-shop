@@ -9,6 +9,7 @@ import { amazonTagFor, checkForNewPosts, notifyNewPosts, refreshAmazonLinks, ref
 import { getVapid, notifyInfluencer } from "./lib/webpush";
 import {
   ConnectionsPage,
+  ProfileEditPage,
   ContentPage,
   EarningsPage,
   PostReviewPage,
@@ -349,8 +350,14 @@ app.get("/admin/connections", async (c) => {
   );
 });
 
-// 設定（鉛筆から）: 名前・自己紹介・テーマ
-app.post("/admin/website", async (c) => {
+// プロフィール編集（鉛筆から）: 名前・自己紹介・テーマ
+app.get("/admin/profile", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  return c.html(<ProfileEditPage me={me} flash={c.req.query("saved") ? "Saved" : undefined} />);
+});
+
+app.post("/admin/profile", async (c) => {
   const s = await getSession(c);
   if (!s) return toConnect(c);
   const form = await c.req.formData();
@@ -359,7 +366,7 @@ app.post("/admin/website", async (c) => {
   await c.env.DB.prepare("UPDATE influencers SET display_name = ?1, bio = ?2, theme = ?3 WHERE id = ?4")
     .bind(text("displayName", 80) || null, text("bio", 300) || null, theme, s.influencerId)
     .run();
-  return c.redirect("/admin/website?saved=1", 303);
+  return c.redirect("/admin/profile?saved=1", 303);
 });
 
 // アフィリエイトID（連携一覧で入れる）: Amazon のトラッキングID・楽天のアフィリエイトID

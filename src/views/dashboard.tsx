@@ -4,7 +4,7 @@ import { Layout } from "./layout";
 import { LegalLinks } from "./legal";
 
 /** タブは「Content（ページに出す投稿とリンクの編集）」「Insights（数字）」「Connections（Instagram・Amazon・楽天）」の3つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
-export type Tab = "content" | "earnings" | "connections" | "website";
+export type Tab = "content" | "earnings" | "connections" | "website" | "profile";
 const TABS: { id: Tab; label: string; href: string }[] = [
   { id: "content", label: "Content", href: "/admin" },
   { id: "earnings", label: "Insights", href: "/admin/earnings" },
@@ -26,7 +26,7 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
         <header class="stack" style="padding:0 20px;border-bottom:1px solid var(--line)">
           <div class="row" style="height:52px;justify-content:space-between;margin:0 -8px">
             <span class="admin-tag" title="管理画面 / Admin">Admin</span>
-            <a class="icon-btn" href="/admin/website#profile" aria-label="Edit my page" title="Edit my page">
+            <a class="icon-btn" href="/admin/profile" aria-label="Edit profile" title="Edit profile">
               <IconPencil />
             </a>
           </div>
@@ -457,18 +457,17 @@ export function ConnectionsPage(props: {
   );
 }
 
-/** 設定（鉛筆・メニューの Settings から）: 名前・自己紹介・テーマ、通知、言語、連携解除とデータ削除。連携（Instagram・Amazon・楽天）は Connections に置く */
-export function WebsitePage(props: { me: Me & { bio: string | null; theme: string }; flash?: string }) {
+/** プロフィール編集（右上の鉛筆から。タブはない）: 名前・自己紹介・テーマ */
+export function ProfileEditPage(props: { me: Me & { bio: string | null; theme: string }; flash?: string }) {
   const themes = [
     { id: "light", label: "Light", swatch: "#FFFFFF", ink: "#111111" },
     { id: "dark", label: "Dark", swatch: "#111111", ink: "#F5F5F5" },
     { id: "paper", label: "Paper", swatch: "#F6F1E7", ink: "#1F1B16" },
   ];
   return (
-    <Shell tab="website" me={props.me} title="Website" flash={props.flash} pad="20px 20px 32px">
-      <form action="/admin/website" method="post" class="stack" style="gap:28px;margin:0">
-        <div class="stack" style="gap:12px" id="profile">
-          <h2 class="h2">Profile</h2>
+    <Shell tab="profile" me={props.me} title="Edit profile" flash={props.flash} pad="20px 20px 32px">
+      <form action="/admin/profile" method="post" class="stack" style="gap:28px;margin:0">
+        <div class="stack" style="gap:12px">
           <div class="field">
             <label for="site-name">Name</label>
             <input class="input" id="site-name" name="displayName" type="text" value={props.me.display_name ?? ""} />
@@ -499,8 +498,19 @@ export function WebsitePage(props: { me: Me & { bio: string | null; theme: strin
         </div>
         <button class="btn primary lg">Save</button>
       </form>
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `document.querySelectorAll('input[name=theme]').forEach(function(r){r.addEventListener('change',function(){document.querySelectorAll('input[name=theme]').forEach(function(x){x.parentElement.style.border=x.checked?'1.5px solid var(--ink)':'1px solid var(--line)'})})});`,
+        }}
+      />
+    </Shell>
+  );
+}
 
-
+/** 設定（アイコンメニューの Settings から）: 通知、言語、連携解除とデータ削除。プロフィールは鉛筆、連携は Connections タブ */
+export function WebsitePage(props: { me: Me; flash?: string }) {
+  return (
+    <Shell tab="website" me={props.me} title="Settings" flash={props.flash} pad="20px 20px 32px">
       <PushSetting />
       <div class="stack">
         <h2 class="h2" style="margin-bottom:6px">Languages</h2>
@@ -525,15 +535,9 @@ export function WebsitePage(props: { me: Me & { bio: string | null; theme: strin
         </a>
         <LegalLinks />
       </div>
-      <script
-        dangerouslySetInnerHTML={{
-          __html: `document.querySelectorAll('input[name=theme]').forEach(function(r){r.addEventListener('change',function(){document.querySelectorAll('input[name=theme]').forEach(function(x){x.parentElement.style.border=x.checked?'1.5px solid var(--ink)':'1px solid var(--line)'})})});`,
-        }}
-      />
     </Shell>
   );
 }
-
 
 // ---------- ブラウザ通知 ----------
 // ページを開いただけではブラウザの許可ダイアログを出さない。
