@@ -42,6 +42,7 @@ export function LandingPage() {
 
 function ProductLink(props: { p: ProfileProduct }) {
   const p = props.p;
+  if (p.provider === "amazon") return <AmazonLink p={p} />;
   // affiliate_url はAPIが返したものをそのまま使う（短縮・リダイレクト・改変をしない）
   return (
     <a href={p.affiliate_url} target="_blank" rel="sponsored noopener" class="card row" style="gap:12px;text-decoration:none;padding:10px">
@@ -62,11 +63,25 @@ function ProductLink(props: { p: ProfileProduct }) {
   );
 }
 
+/** Amazonの検索リンク（商品名でAmazonを検索する。title は検索する言葉） */
+function AmazonLink(props: { p: ProfileProduct }) {
+  return (
+    <a href={props.p.affiliate_url} target="_blank" rel="sponsored noopener" class="card row" style="gap:12px;text-decoration:none;padding:10px 10px 10px 14px">
+      <div class="stack" style="flex:1;min-width:0;gap:4px">
+        <div class="t14" style="font-weight:600;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{props.p.title}</div>
+        <div class="t13 sub">Amazonで探す</div>
+      </div>
+      <span class="btn sm" style="flex-shrink:0">Amazon</span>
+    </a>
+  );
+}
+
 /** 8. 公開プロフィール（投稿はリンクカード。サムネイルはInstagramのURLを参照するだけで、画像・動画は保存しない） */
-export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string }) {
+export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string; amazonAssociate?: boolean }) {
   const inf = props.influencer;
   const name = inf.display_name || inf.handle;
-  const picks = props.posts.flatMap((p) => p.products);
+  // Picks は個別の商品だけ（Amazonの検索リンクは画像も価格も無いので投稿の下にだけ出す）
+  const picks = props.posts.flatMap((p) => p.products).filter((p) => p.provider !== "amazon");
   return (
     <Layout title={`${name} · Creator Shoten`} description={inf.bio ?? `${name}のおすすめ`} theme={inf.theme}>
       <div class="frame">
@@ -139,6 +154,8 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
 
         <footer class="stack t12 sub" style="margin-top:auto;padding:24px 20px 32px;gap:8px;line-height:1.5">
           <div>このページの商品リンクには広告（アフィリエイトリンク）が含まれます。リンクから購入されると、{name}に紹介料が支払われることがあります。</div>
+          {/* Amazonアソシエイト・プログラム運営規約で定められた表示 */}
+          {props.amazonAssociate && <div>Amazonのアソシエイトとして、{name}は適格販売により収入を得ています。</div>}
           <div>
             Made with <a href="/">Creator Shoten</a>
           </div>

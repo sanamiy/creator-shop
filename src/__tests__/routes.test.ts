@@ -123,8 +123,37 @@ describe("公開ページ", () => {
     expect(html).toMatch(/<img src="https:\/\/scontent\.cdninstagram\.com\/p1\.jpg"[^>]*referrerpolicy="no-referrer"/);
   });
 
+  it("Amazonリンクを出すときは、規約で決まったアソシエイトの表示を入れる", async () => {
+    t.raw.prepare("UPDATE posts SET status='published' WHERE id='p1'").run();
+    t.raw
+      .prepare("INSERT INTO post_products (id, post_id, provider, title, product_url, affiliate_url, selected, rank) VALUES ('a1','p1','amazon','ルミエール クッションファンデ','https://www.amazon.co.jp/s?k=x','https://www.amazon.co.jp/s?k=x&tag=mytag-22',1,9)")
+      .run();
+    const html = await (await t.req("/inf1_handle")).text();
+    expect(html).toMatch(/<a href="https:\/\/www\.amazon\.co\.jp\/s\?k=x&amp;tag=mytag-22"[^>]*rel="sponsored noopener"/);
+    expect(html).toContain("Amazonのアソシエイトとして、Name inf1は適格販売により収入を得ています。");
+  });
+
+  it("Amazonリンクが無いページにはアソシエイトの表示を出さない", async () => {
+    t.raw.prepare("UPDATE posts SET status='published' WHERE id='p1'").run();
+    expect(await (await t.req("/inf1_handle")).text()).not.toContain("Amazonのアソシエイト");
+  });
+
   it("存在しないハンドルは404", async () => {
     expect((await t.req("/nobody")).status).toBe(404);
+  });
+});
+
+describe("AmazonのトラッキングID", () => {
+  it("本人のIDだけを保存し、形が違うIDは保存しない", async () => {
+    const save = (amazonTrackingId: string) => t.req("/admin/website", { ...t.form({ displayName: "A", amazonTrackingId }), as: "inf1" });
+    const res = await save("not an id");
+    expect(res.headers.get("location")).toContain("error=amazon");
+    expect(t.raw.prepare("SELECT COUNT(*) AS n FROM affiliate_accounts WHERE provider='amazon'").get()).toEqual({ n: 0 });
+
+    await save("mytag-22");
+    expect(t.raw.prepare("SELECT owner_type, influencer_id, credentials FROM affiliate_accounts WHERE provider='amazon'").all()).toEqual([
+      { owner_type: "influencer", influencer_id: "inf1", credentials: JSON.stringify({ trackingId: "mytag-22" }) },
+    ]);
   });
 });
 

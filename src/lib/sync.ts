@@ -1,7 +1,8 @@
 import { resolveAffiliateAccounts, type ProductCandidate } from "./affiliate";
+import { amazonSearchCandidate, amazonSearchUrl, buildAmazonKeyword } from "./affiliate/amazon";
 import { extractFirstSentence, extractHashtags, extractMentions } from "./caption";
 import { newId, nowIso, type Bindings } from "./env";
-import { chooseCandidate, extractProduct, toQuery } from "./identify";
+import { chooseCandidate, extractProduct, toQuery, type Extracted } from "./identify";
 import { notifyInfluencer } from "./webpush";
 import { getProfile, listRecentMedia, listRecentThumbnails, refreshToken, thumbnailOf, type IgMedia } from "./instagram";
 
@@ -160,27 +161,89 @@ export async function processPost(env: Bindings, postId: string): Promise<void> 
 
   const accounts = await resolveAffiliateAccounts(env, post.influencer_id);
   const query = toQuery(extracted);
-  const candidates: ProductCandidate[] = (
-    await Promise.all(accounts.map(({ provider, creds }) => provider.search(env, query, creds, CANDIDATES_PER_PROVIDER)))
-  ).flat();
+  const searchAll = (list: typeof accounts) =>
+    Promise.all(list.map(({ provider, creds }) => provider.search(env, query, creds, CANDIDATES_PER_PROVIDER))).then((r) => r.flat());
+  // 商品の候補（楽天）はAIが1つ選ぶ。検索リンク（Amazon）は照合せずにそのまま付ける
+  const [candidates, searchLinks]: ProductCandidate[][] = await Promise.all([
+    searchAll(accounts.filter((a) => a.provider.kind !== "search_link")),
+    searchAll(accounts.filter((a) => a.provider.kind === "search_link")),
+  ]);
   const choice = await chooseCandidate(env, first, extracted, candidates);
 
+  const insert = (c: ProductCandidate, selected: boolean, rank: number) =>
+    env.DB.prepare(
+      `INSERT INTO post_products (id, post_id, provider, external_id, title, price, image_url, product_url, affiliate_url, selected, rank)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+    ).bind(newId(), postId, c.provider, c.externalId, c.title, c.price, c.imageUrl, c.productUrl, c.affiliateUrl, selected ? 1 : 0, rank);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM post_products WHERE post_id = ?1").bind(postId),
-    ...candidates.map((c, i) =>
-      env.DB.prepare(
-        `INSERT INTO post_products (id, post_id, provider, external_id, title, price, image_url, product_url, affiliate_url, selected, rank)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
-      ).bind(newId(), postId, c.provider, c.externalId, c.title, c.price, c.imageUrl, c.productUrl, c.affiliateUrl, i === choice.index ? 1 : 0, i),
-    ),
+    ...candidates.map((c, i) => insert(c, i === choice.index, i)),
+    ...searchLinks.map((c, i) => insert(c, true, candidates.length + i)),
   ]);
 
+  // 検索リンクだけのときは、検索する言葉が合っているかをインフルエンサーに確認してもらう
+  if (candidates.length === 0 && searchLinks.length > 0) {
+    await setStatus("needs_review", { extracted, error: "Amazonの検索リンクを付けました。検索する言葉が商品に合っているか確認してください" });
+    return;
+  }
   const autoPublish = choice.index >= 0 && choice.confidence >= post.auto_publish_threshold;
   await setStatus(autoPublish ? "published" : "needs_review", {
     extracted,
     confidence: choice.confidence,
     error: autoPublish ? null : choice.reason,
   });
+}
+
+/** そのインフルエンサーのAmazonトラッキングID（無ければ null） */
+export async function amazonTagFor(env: Bindings, influencerId: string): Promise<string | null> {
+  const acct = (await resolveAffiliateAccounts(env, influencerId)).find((a) => a.provider.id === "amazon");
+  return acct?.creds.trackingId ?? null;
+}
+
+/**
+ * AmazonのトラッキングIDを登録・変更・削除したときに、取り込み済みの投稿のAmazonリンクを合わせる。
+ * - 削除: Amazonリンクを消す
+ * - 変更: 既存リンクのIDを差し替える（検索する言葉はそのまま）
+ * - 登録: 商品を読み取れている投稿にリンクを付ける。確認待ちの投稿には付けた状態で、
+ *   公開済み・非表示の投稿には候補として入れるだけにする（本人が確認するまで公開ページは変えない）
+ */
+export async function refreshAmazonLinks(env: Bindings, influencerId: string): Promise<void> {
+  const tag = await amazonTagFor(env, influencerId);
+  const ofInfluencer = "post_id IN (SELECT id FROM posts WHERE influencer_id = ?1)";
+  if (!tag) {
+    await env.DB.prepare(`DELETE FROM post_products WHERE provider = 'amazon' AND ${ofInfluencer}`).bind(influencerId).run();
+    return;
+  }
+  const { results: links } = await env.DB.prepare(`SELECT id, title FROM post_products WHERE provider = 'amazon' AND ${ofInfluencer}`)
+    .bind(influencerId)
+    .all<{ id: string; title: string }>();
+  const { results: missing } = await env.DB.prepare(
+    `SELECT id, status, extracted FROM posts WHERE influencer_id = ?1 AND extracted IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM post_products pp WHERE pp.post_id = posts.id AND pp.provider = 'amazon')`,
+  )
+    .bind(influencerId)
+    .all<{ id: string; status: string; extracted: string }>();
+
+  const stmts = links.map((l) =>
+    env.DB.prepare("UPDATE post_products SET product_url = ?1, affiliate_url = ?2 WHERE id = ?3").bind(
+      amazonSearchUrl(l.title),
+      amazonSearchUrl(l.title, tag),
+      l.id,
+    ),
+  );
+  for (const p of missing) {
+    const e = JSON.parse(p.extracted) as Extracted;
+    const keyword = e?.hasProduct ? buildAmazonKeyword(toQuery(e)) : "";
+    if (!keyword) continue;
+    const c = amazonSearchCandidate(keyword, tag);
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO post_products (id, post_id, provider, external_id, title, price, image_url, product_url, affiliate_url, selected, rank)
+         VALUES (?1, ?2, 'amazon', NULL, ?3, NULL, NULL, ?4, ?5, ?6, 1000)`,
+      ).bind(newId(), p.id, c.title, c.productUrl, c.affiliateUrl, p.status === "needs_review" ? 1 : 0),
+    );
+  }
+  if (stmts.length) await env.DB.batch(stmts);
 }
 
 /** 期限が10日以内に迫った長期トークンを更新する（手動取り込みのときに呼ばれる） */

@@ -29,6 +29,11 @@ export type AffiliateCredentials = Record<string, string>;
 export interface AffiliateProvider {
   readonly id: string;
   readonly displayName: string;
+  /**
+   * product: 個別の商品を検索して候補を返す（楽天）。候補からAIが1つ選ぶ
+   * search_link: 商品名での検索結果へのリンクを1本返す（Amazon。APIキー不要）。AIの照合は通さない
+   */
+  readonly kind?: "product" | "search_link";
   /** この認証情報で使えるか（必要なIDが揃っているか） */
   isConfigured(env: Bindings, creds: AffiliateCredentials): boolean;
   /** 商品を検索し、アフィリエイトリンク付きの候補を返す */

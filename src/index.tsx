@@ -2,7 +2,8 @@ import { Hono } from "hono";
 import { newId, nowIso, type Bindings } from "./lib/env";
 import { authorizeUrl, exchangeCode, getProfile } from "./lib/instagram";
 import { clearSession, getSession, seal, setSession, unseal } from "./lib/session";
-import { checkForNewPosts, notifyNewPosts, refreshExpiringTokens, syncInfluencer } from "./lib/sync";
+import { amazonSearchUrl, isValidAmazonTag } from "./lib/affiliate/amazon";
+import { amazonTagFor, checkForNewPosts, notifyNewPosts, refreshAmazonLinks, refreshExpiringTokens, syncInfluencer } from "./lib/sync";
 import { getVapid, notifyInfluencer } from "./lib/webpush";
 import {
   ContentPage,
@@ -136,11 +137,13 @@ function igAccount(c: C, id: string) {
     .first<{ username: string; last_synced_at: string | null; last_sync_error: string | null }>();
 }
 
-async function rakutenId(c: C, id: string) {
-  const row = await c.env.DB.prepare("SELECT credentials FROM affiliate_accounts WHERE influencer_id = ?1 AND provider = 'rakuten'")
+/** インフルエンサー本人が登録したアフィリエイトID（楽天のaffiliateId、AmazonのトラッキングID） */
+async function ownAffiliateIds(c: C, id: string) {
+  const { results } = await c.env.DB.prepare("SELECT provider, credentials FROM affiliate_accounts WHERE influencer_id = ?1")
     .bind(id)
-    .first<{ credentials: string }>();
-  return row ? String(JSON.parse(row.credentials).affiliateId ?? "") : "";
+    .all<{ provider: string; credentials: string }>();
+  const creds = (provider: string) => JSON.parse(results.find((r) => r.provider === provider)?.credentials ?? "{}");
+  return { rakuten: String(creds("rakuten").affiliateId ?? ""), amazon: String(creds("amazon").trackingId ?? "") };
 }
 
 app.get("/admin/connect", async (c) => {
@@ -157,7 +160,7 @@ app.get("/admin", async (c) => {
   const [n, ig, aff, review] = await Promise.all([
     counts(c, me.id),
     igAccount(c, me.id),
-    rakutenId(c, me.id),
+    ownAffiliateIds(c, me.id),
     c.env.DB.prepare(
       `SELECT id, first_sentence, ${POST_IMAGE_SQL} AS image_url,
               (SELECT COUNT(*) FROM post_products pp WHERE pp.post_id = posts.id) AS candidates
@@ -173,7 +176,7 @@ app.get("/admin", async (c) => {
       review={review.results}
       lastSyncedAt={ig?.last_synced_at ?? null}
       syncError={ig?.last_sync_error ?? null}
-      hasAffiliateId={!!aff}
+      hasAffiliateId={!!(aff.rakuten || aff.amazon)}
       flash={c.req.query("synced") ? "Import finished." : undefined}
     />,
   );
@@ -232,7 +235,8 @@ app.get("/admin/posts/:id", async (c) => {
   )
     .bind(post.id)
     .all<ReviewCandidate>();
-  return c.html(<PostReviewPage post={post} candidates={results} />);
+  const amazonTag = await amazonTagFor(c.env, me.id);
+  return c.html(<PostReviewPage post={post} candidates={results} amazonEnabled={!!amazonTag} />);
 });
 
 /** 投稿の確認: productId で商品を確定 / action=publish / publish_without_link / hide */
@@ -251,10 +255,33 @@ app.post("/admin/posts/:id", async (c) => {
     db.prepare("UPDATE posts SET status = ?1, error = NULL, updated_at = ?2 WHERE id = ?3").bind(status, nowIso(), postId);
 
   if (action === "select" && typeof productId === "string") {
-    await db.batch([
-      db.prepare("UPDATE post_products SET selected = 0 WHERE post_id = ?1").bind(postId),
-      db.prepare("UPDATE post_products SET selected = 1 WHERE post_id = ?1 AND id = ?2").bind(postId, productId),
-    ]);
+    // 商品（楽天など）は1つだけ。Amazonの検索リンクはそれとは別に付け外しする
+    const row = await db.prepare("SELECT provider FROM post_products WHERE post_id = ?1 AND id = ?2").bind(postId, productId).first<{ provider: string }>();
+    if (row) {
+      await db.batch([
+        ...(row.provider === "amazon" ? [] : [db.prepare("UPDATE post_products SET selected = 0 WHERE post_id = ?1 AND provider != 'amazon'").bind(postId)]),
+        db.prepare("UPDATE post_products SET selected = 1 WHERE post_id = ?1 AND id = ?2").bind(postId, productId),
+      ]);
+    }
+    return c.redirect(`/admin/posts/${postId}`, 303);
+  }
+  if (action === "remove" && typeof productId === "string") {
+    await db.prepare("UPDATE post_products SET selected = 0 WHERE post_id = ?1 AND id = ?2").bind(postId, productId).run();
+    return c.redirect(`/admin/posts/${postId}`, 303);
+  }
+  if (action === "amazon_keyword") {
+    // Amazonで検索する言葉を本人が直す（直したリンクは付けた状態にする）
+    const keyword = String(form.get("keyword") ?? "").replace(/\s+/g, " ").trim().slice(0, 100);
+    const tag = await amazonTagFor(c.env, s.influencerId);
+    if (keyword && tag) {
+      await db.batch([
+        db.prepare("DELETE FROM post_products WHERE post_id = ?1 AND provider = 'amazon'").bind(postId),
+        db.prepare(
+          `INSERT INTO post_products (id, post_id, provider, title, product_url, affiliate_url, selected, rank)
+           VALUES (?1, ?2, 'amazon', ?3, ?4, ?5, 1, 1000)`,
+        ).bind(newId(), postId, keyword, amazonSearchUrl(keyword), amazonSearchUrl(keyword, tag)),
+      ]);
+    }
     return c.redirect(`/admin/posts/${postId}`, 303);
   }
   if (action === "publish") {
@@ -280,14 +307,17 @@ app.get("/admin/earnings", async (c) => {
 app.get("/admin/website", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
-  const [n, aff] = await Promise.all([counts(c, me.id), rakutenId(c, me.id)]);
+  const [n, aff] = await Promise.all([counts(c, me.id), ownAffiliateIds(c, me.id)]);
+  const error = c.req.query("error");
   return c.html(
     <WebsitePage
       me={me}
       siteUrl={`${c.env.APP_URL}/${me.handle}`}
       counts={n}
-      rakutenAffiliateId={aff}
+      rakutenAffiliateId={aff.rakuten}
+      amazonTrackingId={c.req.query("amazon") ?? aff.amazon}
       flash={c.req.query("saved") ? "Saved." : undefined}
+      error={error === "amazon" ? "Amazon tracking ID should look like yourname-22 (the ID from Amazon Associates Japan)." : undefined}
     />,
   );
 });
@@ -299,26 +329,37 @@ app.post("/admin/website", async (c) => {
   const text = (k: string, max: number) => String(form.get(k) ?? "").trim().slice(0, max);
   const theme = ["light", "dark", "paper"].includes(text("theme", 10)) ? text("theme", 10) : "light";
   const affiliateId = text("rakutenAffiliateId", 100);
+  const amazonTag = text("amazonTrackingId", 80);
+  if (amazonTag && !isValidAmazonTag(amazonTag)) {
+    return c.redirect(`/admin/website?error=amazon&amazon=${encodeURIComponent(amazonTag)}#affiliate`, 303);
+  }
   const db = c.env.DB;
-  const stmts = [
+  const before = await amazonTagFor(c.env, s.influencerId);
+  const setOwnId = (provider: string, creds: Record<string, string> | null) => [
+    db.prepare("DELETE FROM affiliate_accounts WHERE provider = ?1 AND influencer_id = ?2").bind(provider, s.influencerId),
+    ...(creds
+      ? [
+          db.prepare("INSERT INTO affiliate_accounts (id, provider, owner_type, influencer_id, credentials) VALUES (?1, ?2, 'influencer', ?3, ?4)").bind(
+            newId(),
+            provider,
+            s.influencerId,
+            JSON.stringify(creds),
+          ),
+        ]
+      : []),
+  ];
+  await db.batch([
     db.prepare("UPDATE influencers SET display_name = ?1, bio = ?2, theme = ?3 WHERE id = ?4").bind(
       text("displayName", 80) || null,
       text("bio", 300) || null,
       theme,
       s.influencerId,
     ),
-    db.prepare("DELETE FROM affiliate_accounts WHERE provider = 'rakuten' AND influencer_id = ?1").bind(s.influencerId),
-  ];
-  if (affiliateId) {
-    stmts.push(
-      db.prepare("INSERT INTO affiliate_accounts (id, provider, owner_type, influencer_id, credentials) VALUES (?1, 'rakuten', 'influencer', ?2, ?3)").bind(
-        newId(),
-        s.influencerId,
-        JSON.stringify({ affiliateId }),
-      ),
-    );
-  }
-  await db.batch(stmts);
+    ...setOwnId("rakuten", affiliateId ? { affiliateId } : null),
+    ...setOwnId("amazon", amazonTag ? { trackingId: amazonTag } : null),
+  ]);
+  // AmazonのIDが変わったら、取り込み済みの投稿のAmazonリンクも合わせる
+  if (before || amazonTag) await refreshAmazonLinks(c.env, s.influencerId);
   return c.redirect("/admin/website?saved=1", 303);
 });
 
@@ -408,6 +449,7 @@ app.get("/:handle", async (c) => {
       influencer={influencer}
       url={`${c.env.APP_URL}/${influencer.handle}`}
       posts={posts.map((p) => ({ ...p, products: byPost.get(p.id) ?? [] }))}
+      amazonAssociate={products.some((p) => p.provider === "amazon")}
     />,
   );
 });
