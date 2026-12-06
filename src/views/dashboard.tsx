@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 import { IconChevronLeft, IconChevronRight, IconPencil, IconPlay, IconTag } from "./icons";
 import { Layout } from "./layout";
+import { RANGES, type ClickInsights, type Range } from "../lib/clicks";
 import { LegalLinks } from "./legal";
 
 /** タブは「Content（ページに出す投稿とリンクの編集）」「Insights（数字）」「Connections（Instagram・Amazon・楽天）」の3つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
@@ -324,10 +325,19 @@ function AmazonSearchLink(props: { postId: string; link?: ReviewCandidate }) {
   );
 }
 
-// ---------- 6. Earnings（見た目のみ） ----------
+// ---------- 6. Insights ----------
 
-/** Insights: 数字を見るページ（投稿・公開中・商品リンクの数と、収益） */
-export function EarningsPage(props: { me: Me; counts: { posts: number; live: number; picks: number } }) {
+const RANGE_LABEL: Record<Range, { chip: string; title: string }> = {
+  week: { chip: "7 days", title: "Last 7 days" },
+  month: { chip: "30 days", title: "Last 30 days" },
+  year: { chip: "12 months", title: "Last 12 months" },
+};
+const clicksText = (n: number) => `${n.toLocaleString()} ${n === 1 ? "click" : "clicks"}`;
+
+/** Insights: 数字を見るページ。投稿・公開中・商品リンクの数と、商品リンクのクリック数（合計・推移・よく押された投稿と商品） */
+export function EarningsPage(props: { me: Me; counts: { posts: number; live: number; picks: number }; clicks: ClickInsights }) {
+  const k = props.clicks;
+  const max = Math.max(0, ...k.bars.map((b) => b.clicks));
   return (
     <Shell tab="earnings" me={props.me} title="Insights">
       <div class="stats">
@@ -344,30 +354,66 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
           <div class="l">Picks</div>
         </div>
       </div>
-      <div class="chips">
-        <span class="chip">Week</span>
-        <span class="chip on">Month</span>
-        <span class="chip">Year</span>
-      </div>
-      <div class="stack" style="gap:6px">
-        <div class="t13 sub">Commission · {new Date().toLocaleDateString("en-US", { month: "long", timeZone: "Asia/Tokyo" })}</div>
-        <h1 class="big">—</h1>
-      </div>
-      <div style="display:flex;align-items:flex-end;gap:6px;height:96px" aria-hidden="true">
-        {Array.from({ length: 14 }, (_, i) => (
-          <div style={`flex:1;height:${12 + ((i * 37) % 50)}%;border-radius:3px;background:var(--line)`} />
+      <div class="chips" role="tablist" aria-label="Period">
+        {RANGES.map((r) => (
+          <a class={`chip${k.range === r ? " on" : ""}`} href={`/admin/earnings?range=${r}`} role="tab" aria-selected={k.range === r}>
+            {RANGE_LABEL[r].chip}
+          </a>
         ))}
       </div>
-      <div class="panel stack" style="gap:6px">
-        <div class="h2">Earnings reports are coming soon</div>
-        <p class="t14 sub" style="line-height:1.5">Until then, check clicks and commission in your Rakuten Affiliate dashboard.</p>
-        <a class="t14" href="https://affiliate.rakuten.co.jp/" target="_blank" rel="noopener noreferrer" style="font-weight:600">
-          Open Rakuten Affiliate
-        </a>
+      <div class="stack" style="gap:16px" id="clicks">
+        <div class="stack" style="gap:6px">
+          <div class="t13 sub">Clicks · {RANGE_LABEL[k.range].title}</div>
+          <h1 class="big">{k.total.toLocaleString()}</h1>
+        </div>
+        {k.everClicked && (
+          <div class="stack" style="gap:6px">
+            <div class="bars" role="img" aria-label={`${RANGE_LABEL[k.range].title}: ${clicksText(k.total)}`}>
+              {k.bars.map((b) => (
+                <div class="bar" data-tip={`${b.label} · ${clicksText(b.clicks)}`}>
+                  <span style={`height:${max > 0 && b.clicks > 0 ? Math.max(4, Math.round((b.clicks / max) * 100)) : 0}%`} />
+                </div>
+              ))}
+            </div>
+            <div class="between t12 sub">
+              <span>{k.bars[0]?.label}</span>
+              <span>{k.bars[k.bars.length - 1]?.label}</span>
+            </div>
+          </div>
+        )}
+        {!k.everClicked && <p class="t14 sub">When visitors tap a product on your page, the clicks show up here.</p>}
+        {k.everClicked && k.total === 0 && <p class="t14 sub">No clicks in this period.</p>}
       </div>
+      {k.topPosts.length > 0 && (
+        <div class="stack" id="top-posts">
+          <h2 class="h2" style="margin-bottom:4px">Top posts</h2>
+          {k.topPosts.map((p) => (
+            <a class="list-row" href={`/admin/posts/${p.id}`}>
+              <Thumb src={p.image_url} w={48} h={48} />
+              <div class="title" style="flex:1;min-width:0">{p.first_sentence || "(no caption)"}</div>
+              <div class="t14" style="font-weight:600;white-space:nowrap">{p.clicks.toLocaleString()}</div>
+            </a>
+          ))}
+        </div>
+      )}
+      {k.topProducts.length > 0 && (
+        <div class="stack" id="top-products">
+          <h2 class="h2" style="margin-bottom:4px">Top products</h2>
+          {k.topProducts.map((p) => (
+            <div class="kv" style="gap:12px;padding:10px 0">
+              <div class="stack" style="gap:2px;min-width:0">
+                <div style="font-weight:500;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{p.title}</div>
+                <div class="t12 sub">{PROVIDER[p.provider] ?? p.provider}</div>
+              </div>
+              <div class="t14" style="font-weight:600;white-space:nowrap">{p.clicks.toLocaleString()}</div>
+            </div>
+          ))}
+        </div>
+      )}
     </Shell>
   );
 }
+const PROVIDER: Record<string, string> = { rakuten: "Rakuten", amazon: "Amazon search" };
 
 // ---------- 7. Website ----------
 

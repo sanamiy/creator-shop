@@ -7,6 +7,7 @@ import { amazonSearchUrl, isValidAmazonTag } from "./lib/affiliate/amazon";
 import { isValidRakutenAffiliateId } from "./lib/affiliate/rakuten";
 import { amazonTagFor, checkForNewPosts, notifyNewPosts, refreshAmazonLinks, refreshExpiringTokens, syncInfluencer } from "./lib/sync";
 import { getVapid, notifyInfluencer } from "./lib/webpush";
+import { clickInsights, recordClick, RANGES, type Range } from "./lib/clicks";
 import {
   ConnectionsPage,
   ProfileEditPage,
@@ -326,7 +327,11 @@ app.post("/admin/posts/:id", async (c) => {
 
 app.get("/admin/earnings", async (c) => {
   const me = await loadMe(c);
-  return me ? c.html(<EarningsPage me={me} counts={await counts(c, me.id)} />) : toConnect(c);
+  if (!me) return toConnect(c);
+  const q = c.req.query("range") as Range;
+  const range: Range = RANGES.includes(q) ? q : "month";
+  const [cnt, clicks] = await Promise.all([counts(c, me.id), clickInsights(c.env, me.id, range)]);
+  return c.html(<EarningsPage me={me} counts={cnt} clicks={clicks} />);
 });
 
 app.get("/admin/website", async (c) => {
@@ -486,6 +491,19 @@ app.post("/api/push/test", async (c) => {
     ? await notifyNewPosts(c.env, s.influencerId, [latest.id])
     : await notifyInfluencer(c.env, s.influencerId, { title: "通知はオンです", body: "新しい投稿を取り込むと、ここでお知らせします。", url: "/admin" });
   return c.json({ sent });
+});
+
+// ---- 商品リンクのクリック数 ----
+
+/**
+ * 公開ページで商品リンクが押されたときに、ページの小さなスクリプトが送ってくる（sendBeacon）。
+ * リンクの行き先は変えない。届くのは押されたリンクのIDだけで、閲覧者を見分ける情報は保存しない。
+ */
+app.post("/api/click", async (c) => {
+  const form = await c.req.formData().catch(() => null);
+  const id = form?.get("p");
+  if (typeof id === "string" && id.length > 0 && id.length <= 64) await recordClick(c.env, id).catch((e) => console.warn("click", String(e)));
+  return c.body(null, 204);
 });
 
 // ---- 公開プロフィールページ ----
