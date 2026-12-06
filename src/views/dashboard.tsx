@@ -102,7 +102,7 @@ function ago(iso: string | null): string {
 function Thumb(props: { src?: string | null; w?: number; h?: number }) {
   const style = `width:${props.w ?? 56}px;height:${props.h ?? 68}px`;
   return props.src ? (
-    <img class="thumb" src={props.src} alt="" style={style} loading="lazy" />
+    <img class="thumb" src={props.src} alt="" style={style} loading="lazy" referrerpolicy="no-referrer" />
   ) : (
     <div class="thumb" style={style}>
       <IconTag />
@@ -179,7 +179,7 @@ export function ContentPage(props: {
           {props.posts.map((p) => (
             <a href={`/admin/posts/${p.id}`} style="aspect-ratio:4/5;position:relative;display:block;background:var(--panel);text-decoration:none;color:var(--ink);overflow:hidden">
               {p.image_url ? (
-                <img src={p.image_url} alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block" />
+                <img src={p.image_url} alt="" loading="lazy" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;display:block" />
               ) : (
                 <div style="padding:10px;font-size:12px;line-height:1.4;font-weight:500;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden">
                   {p.first_sentence || "(no caption)"}

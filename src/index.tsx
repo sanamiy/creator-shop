@@ -164,7 +164,8 @@ async function loadMe(c: C) {
 const toConnect = (c: C) => c.redirect("/admin/connect", 303);
 
 /** 商品画像（投稿の画像は保存しないので、選択中→候補1位の商品画像を使う） */
-const POST_IMAGE_SQL = `(SELECT image_url FROM post_products pp WHERE pp.post_id = posts.id AND pp.image_url IS NOT NULL ORDER BY pp.selected DESC, pp.rank LIMIT 1)`;
+// 管理画面の投稿の画像: Instagramのサムネイル（URLのみ保存）を優先し、無ければ商品の画像
+const POST_IMAGE_SQL = `COALESCE(posts.thumbnail_url, (SELECT image_url FROM post_products pp WHERE pp.post_id = posts.id AND pp.image_url IS NOT NULL ORDER BY pp.selected DESC, pp.rank LIMIT 1))`;
 
 async function counts(c: C, id: string) {
   const r = await c.env.DB.prepare(
