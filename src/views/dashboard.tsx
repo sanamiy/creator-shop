@@ -1,5 +1,5 @@
 import type { Child } from "hono/jsx";
-import { IconChevronLeft, IconChevronRight, IconPlay, IconTag } from "./icons";
+import { IconChevronLeft, IconChevronRight, IconPencil, IconPlay, IconTag } from "./icons";
 import { Layout } from "./layout";
 import { LegalLinks } from "./legal";
 
@@ -13,25 +13,31 @@ const TABS: { id: Tab; label: string; href: string }[] = [
 
 export type Me = { handle: string; display_name: string | null; avatar_url: string | null };
 
-/** ダッシュボード共通のヘッダー（ワードマーク＋「Admin」＋アカウントメニュー＋タブ） */
+/**
+ * 管理画面共通のヘッダー。上は公開ページと同じつくり（中央にアイコンと名前）にして「自分のサイト」を編集している感覚にする。
+ * 左上は公開ページの「PR」の位置に「Admin」、右上は共有ボタンの位置に鉛筆（名前・自己紹介・テーマの編集へ）。
+ * アイコンを押すとアカウントメニュー（View my page / Copy link / Settings / Log out）。その下にタブ。
+ */
 export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; children: Child; pad?: string }) {
+  const name = props.me.display_name || props.me.handle;
   return (
     <Layout title={`${props.title} · Creator Shoten`}>
       <div class="frame">
-        <header class="stack" style="padding:16px 20px 0;gap:6px;border-bottom:1px solid var(--line)">
-          <div class="row" style="justify-content:space-between">
-            {/* 公開ページではなく管理画面にいることがひと目でわかるように「Admin」を添える */}
-            <a class="row" href="/admin" style="gap:8px;text-decoration:none;color:var(--ink)">
-              <span class="wordmark">Creator Shoten</span>
-              <span class="admin-tag">Admin</span>
+        <header class="stack" style="padding:0 20px;border-bottom:1px solid var(--line)">
+          <div class="row" style="height:52px;justify-content:space-between;margin:0 -8px">
+            <span class="admin-tag" title="管理画面 / Admin">Admin</span>
+            <a class="icon-btn" href="/admin/website#profile" aria-label="Edit my page" title="Edit my page">
+              <IconPencil />
             </a>
-            {/* アバターはアカウントメニュー。押しただけでログアウトしない */}
-            <details class="acct">
+          </div>
+          <div class="stack" style="align-items:center;gap:8px;text-align:center;padding-bottom:4px">
+            {/* アイコンはアカウントメニュー。押しただけでログアウトしない */}
+            <details class="acct hero">
               <summary aria-label="Account menu" title="Account">
                 {props.me.avatar_url ? (
-                  <img src={props.me.avatar_url} alt="" style="width:32px;height:32px;border-radius:50%;object-fit:cover" />
+                  <img src={props.me.avatar_url} alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;display:block" />
                 ) : (
-                  <span style="width:32px;height:32px;border-radius:50%;background:var(--ph);display:block" />
+                  <span style="width:64px;height:64px;border-radius:50%;background:var(--ph);display:block" />
                 )}
               </summary>
               <div class="acct-menu" role="menu">
@@ -47,6 +53,7 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
                 </form>
               </div>
             </details>
+            <div style="font-size:20px;font-weight:700;line-height:1.15;letter-spacing:-0.02em">{name}</div>
           </div>
           <nav aria-label="Main" class="row" style="gap:18px;overflow-x:auto">
             {TABS.map((t) => (
@@ -187,11 +194,7 @@ const BADGE: Record<string, string> = { published: "Live", needs_review: "Review
 
 export function ContentPage(props: {
   me: Me;
-  igUsername: string | null;
   posts: ContentPost[];
-  total: number;
-  live: number;
-  lastSyncedAt: string | null;
   platform: string;
   status: string;
 }) {
@@ -203,26 +206,6 @@ export function ContentPage(props: {
   const showIg = props.platform === "all" || props.platform === "instagram";
   return (
     <Shell tab="content" me={props.me} title="Content" pad="20px 0 32px">
-      <div class="stack" style="padding:0 20px;gap:4px">
-        <h1 class="h1">Your posts</h1>
-        <div class="t13 sub">
-          {props.total} imported · {props.live} live · {ago(props.lastSyncedAt).replace("synced", "last import")}
-        </div>
-      </div>
-      <div class="stack hair" style="margin:0 20px">
-        <div class="kv">
-          <div style="font-weight:500">Instagram</div>
-          <div class="sub">{props.igUsername ? `${props.total} posts` : "Not connected"}</div>
-        </div>
-        <div class="kv">
-          <div style="font-weight:500">TikTok</div>
-          <span class="soon-tag">Soon</span>
-        </div>
-        <div class="kv">
-          <div style="font-weight:500">YouTube</div>
-          <span class="soon-tag">Soon</span>
-        </div>
-      </div>
       <div class="chips" role="tablist" aria-label="Filter by platform" style="padding:0 20px">
         {chip("all", "All")}
         {chip("instagram", "Instagram")}
@@ -479,7 +462,7 @@ export function WebsitePage(props: {
   return (
     <Shell tab="website" me={props.me} title="Website" flash={props.flash} pad="20px 20px 32px">
       <form action="/admin/website" method="post" class="stack" style="gap:28px;margin:0">
-        <div class="stack" style="gap:12px">
+        <div class="stack" style="gap:12px" id="profile">
           <h2 class="h2">Profile</h2>
           <div class="field">
             <label for="site-name">Name</label>

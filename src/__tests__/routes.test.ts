@@ -243,9 +243,14 @@ describe("通知をオンにする案内", () => {
       const html = await (await t.req(path, { as: "inf1" })).text();
       expect(html).toContain('href="/inf1_handle"');
       expect(html).toContain('id="copy-page-link" data-path="/inf1_handle"');
-      expect(html).toContain('class="admin-tag">Admin<');
+      expect(html).toMatch(/class="admin-tag"[^>]*>Admin</);
       expect(html).toContain('aria-label="Main"');
+      // 上は自分のサイト風（名前＋鉛筆）。サービス名のロゴは出さない
+      expect(html).toContain("Name inf1");
+      expect(html).toContain('href="/admin/website#profile" aria-label="Edit my page"');
+      expect(html).not.toContain('class="wordmark"');
     }
+    expect(await (await t.req("/admin/content", { as: "inf1" })).text()).not.toContain("Your posts");
     const settings = await (await t.req("/admin/website", { as: "inf1" })).text();
     expect(settings).not.toContain("Your website");
     expect(settings).not.toContain("Add to bio");

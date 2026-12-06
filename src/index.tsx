@@ -242,28 +242,15 @@ app.get("/admin/content", async (c) => {
   if (!me) return toConnect(c);
   const platform = c.req.query("platform") ?? "all";
   const status = c.req.query("status");
-  const [n, ig, posts] = await Promise.all([
-    counts(c, me.id),
-    igAccount(c, me.id),
-    c.env.DB.prepare(
-      `SELECT id, first_sentence, media_type, status, permalink, ${POST_IMAGE_SQL} AS image_url
-       FROM posts WHERE influencer_id = ?1 ${status === "review" ? "AND status = 'needs_review'" : ""}
-       ORDER BY posted_at DESC LIMIT 90`,
-    )
-      .bind(me.id)
-      .all<ContentPost>(),
-  ]);
+  const posts = await c.env.DB.prepare(
+    `SELECT id, first_sentence, media_type, status, permalink, ${POST_IMAGE_SQL} AS image_url
+     FROM posts WHERE influencer_id = ?1 ${status === "review" ? "AND status = 'needs_review'" : ""}
+     ORDER BY posted_at DESC LIMIT 90`,
+  )
+    .bind(me.id)
+    .all<ContentPost>();
   return c.html(
-    <ContentPage
-      me={me}
-      igUsername={ig?.username ?? null}
-      posts={posts.results}
-      total={n.posts}
-      live={n.live}
-      lastSyncedAt={ig?.last_synced_at ?? null}
-      platform={platform}
-      status={status ?? "all"}
-    />,
+    <ContentPage me={me} posts={posts.results} platform={platform} status={status ?? "all"} />,
   );
 });
 
