@@ -1,6 +1,8 @@
 import { IconShare } from "./icons";
 import { Layout } from "./layout";
 import { LegalLinks } from "./legal";
+import { PublicLinks } from "./links";
+import type { ProfileLink } from "../lib/links";
 
 export type ProfileInfluencer = { handle: string; display_name: string | null; bio: string | null; avatar_url: string | null; theme: string; ig_username: string | null };
 export type ProfileProduct = { id: string; provider: string; title: string; price: number | null; image_url: string | null; affiliate_url: string };
@@ -93,7 +95,7 @@ function AmazonLink(props: { p: ProfileProduct }) {
 const CLICK_JS = `(function(){function send(e){if(e.button>1)return;var a=e.target.closest&&e.target.closest('a[data-click]');if(!a)return;var b=new URLSearchParams({p:a.dataset.click});try{if(navigator.sendBeacon&&navigator.sendBeacon('/api/click',b))return}catch(_){}fetch('/api/click',{method:'POST',body:b,keepalive:true}).catch(function(){})}document.addEventListener('click',send);document.addEventListener('auxclick',send)})();`;
 
 /** 8. 公開プロフィール（投稿はリンクカード。サムネイルはInstagramのURLを参照するだけで、画像・動画は保存しない） */
-export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string; amazonAssociate?: boolean }) {
+export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string; amazonAssociate?: boolean; links?: ProfileLink[] }) {
   const inf = props.influencer;
   const name = inf.display_name || inf.handle;
   // Picks は個別の商品だけ（Amazonの検索リンクは画像も価格も無いので投稿の下にだけ出す）
@@ -130,6 +132,8 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
             </div>
           )}
         </div>
+        {/* 本人が自由に置いたリンク（lit.link のようなボタン）。投稿より上 */}
+        <PublicLinks links={props.links ?? []} />
         <div style="margin:28px 20px 0;height:1px;background:var(--line)" />
 
         <div class="stack" style="padding:24px 20px 0;gap:28px">

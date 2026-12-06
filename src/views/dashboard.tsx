@@ -4,6 +4,8 @@ import { IconChevronLeft, IconChevronRight, IconPencil, IconPlay, IconTag } from
 import { Layout } from "./layout";
 import { RANGES, type ClickInsights, type Range } from "../lib/clicks";
 import { LegalLinks } from "./legal";
+import { IconPin, LinksSection, PinnedSection } from "./links";
+import type { PinnedPost, ProfileLink } from "../lib/links";
 
 /** タブは「Content（ページに出す投稿とリンクの編集）」「Insights（数字）」「Connections（Instagram・Amazon・楽天）」の3つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
 export type Tab = "content" | "earnings" | "connections" | "website" | "profile";
@@ -121,6 +123,7 @@ export type ContentPost = {
   status: string;
   image_url: string | null;
   permalink: string | null;
+  pin_order?: number | null;
 };
 const BADGE: Record<string, string> = { published: "Live", needs_review: "Review", hidden: "Hidden", error: "Error", pending: "New" };
 
@@ -134,6 +137,10 @@ export function ContentPage(props: {
   /** 取り込み直後や確認待ちがあるとき。通知がまだオフなら、オンにするかを一度だけ尋ねる */
   askPush?: boolean;
   posts: ContentPost[];
+  /** 公開ページの上に出す自由なリンク（非表示のものも含む） */
+  links?: ProfileLink[];
+  /** 上に固定した投稿（上から順に） */
+  pinned?: PinnedPost[];
   platform: string;
   status: string;
 }) {
@@ -167,6 +174,8 @@ export function ContentPage(props: {
             <button class="btn sm">Import posts</button>
           </form>
         </div>
+        <LinksSection links={props.links ?? []} />
+        <PinnedSection posts={props.pinned ?? []} />
       </div>
       <div class="chips" role="tablist" aria-label="Filter by platform" style="padding:0 20px" id="posts">
         {chip("all", "All")}
@@ -184,6 +193,11 @@ export function ContentPage(props: {
                 <div style="padding:10px;font-size:12px;line-height:1.4;font-weight:500;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden">
                   {p.first_sentence || "(no caption)"}
                 </div>
+              )}
+              {p.pin_order != null && (
+                <span aria-label="Pinned" style="position:absolute;top:6px;left:6px;width:24px;height:24px;border-radius:50%;background:#FFFFFF;color:#111111;display:flex;align-items:center;justify-content:center">
+                  <IconPin size={14} />
+                </span>
               )}
               {p.media_type === "VIDEO" && (
                 <span style="position:absolute;top:8px;right:8px;color:#FFFFFF;filter:drop-shadow(0 0 1px rgba(0,0,0,.4))">
@@ -217,6 +231,7 @@ export function PostReviewPage(props: {
   post: { id: string; first_sentence: string | null; caption: string | null; permalink: string | null; status: string; confidence: number | null; error: string | null; posted_at: string };
   candidates: ReviewCandidate[];
   amazonEnabled?: boolean;
+  pinned?: boolean;
 }) {
   const p = props.post;
   const selected = props.candidates.filter((c) => c.selected).length;
@@ -279,7 +294,7 @@ export function PostReviewPage(props: {
             ))}
             {props.amazonEnabled && <AmazonSearchLink postId={p.id} link={amazon} />}
           </div>
-          <div class="row" style="gap:8px">
+          <div class="row" style="gap:8px;flex-wrap:wrap">
             <form action={`/admin/posts/${p.id}`} method="post" style="margin:0">
               <input type="hidden" name="action" value="publish_without_link" />
               <button class="btn sm">Publish without link</button>
@@ -287,6 +302,14 @@ export function PostReviewPage(props: {
             <form action={`/admin/posts/${p.id}`} method="post" style="margin:0">
               <input type="hidden" name="action" value="hide" />
               <button class="btn sm">Hide</button>
+            </form>
+            {/* 上に固定: 新しい投稿が増えても、ページのいちばん上（リンクの下）に出し続ける */}
+            <form action={`/admin/posts/${p.id}`} method="post" style="margin:0">
+              <input type="hidden" name="action" value={props.pinned ? "unpin" : "pin"} />
+              <button class="btn sm" style="gap:6px">
+                <IconPin size={14} />
+                {props.pinned ? "Unpin" : "Pin to top"}
+              </button>
             </form>
           </div>
         </main>
@@ -399,7 +422,7 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
       )}
       {k.topProducts.length > 0 && (
         <div class="stack" id="top-products">
-          <h2 class="h2" style="margin-bottom:4px">Top products</h2>
+          <h2 class="h2" style="margin-bottom:4px">Top links</h2>
           {k.topProducts.map((p) => (
             <div class="kv" style="gap:12px;padding:10px 0">
               <div class="stack" style="gap:2px;min-width:0">
@@ -414,7 +437,7 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
     </Shell>
   );
 }
-const PROVIDER: Record<string, string> = { rakuten: "Rakuten", amazon: "Amazon search" };
+const PROVIDER: Record<string, string> = { rakuten: "Rakuten", amazon: "Amazon search", link: "Link" };
 
 // ---------- 7. Website ----------
 
