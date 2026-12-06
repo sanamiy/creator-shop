@@ -3,6 +3,7 @@ import { guideUrl } from "./guide";
 import { IconChevronLeft, IconChevronRight, IconPencil, IconPlay, IconTag } from "./icons";
 import { Layout } from "./layout";
 import { RANGES, type ClickInsights, type Range } from "../lib/clicks";
+import { SOURCE_LABEL } from "../lib/sources";
 import { LegalLinks } from "./legal";
 
 /** タブは「Content（ページに出す投稿とリンクの編集）」「Insights（数字）」「Connections（Instagram・Amazon・楽天）」の3つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
@@ -335,7 +336,7 @@ const RANGE_LABEL: Record<Range, { chip: string; title: string }> = {
 };
 const clicksText = (n: number) => `${n.toLocaleString()} ${n === 1 ? "click" : "clicks"}`;
 
-/** Insights: 数字を見るページ。投稿・公開中・商品リンクの数と、商品リンクのクリック数（合計・推移・よく押された投稿と商品） */
+/** Insights: 数字を見るページ。投稿・公開中・商品リンクの数と、クリック数（合計・推移）、閲覧数とクリック率、訪問元、よく押された投稿と商品 */
 export function EarningsPage(props: { me: Me; counts: { posts: number; live: number; picks: number }; clicks: ClickInsights }) {
   const k = props.clicks;
   const max = Math.max(0, ...k.bars.map((b) => b.clicks));
@@ -366,8 +367,14 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
         <div class="stack" style="gap:6px">
           <div class="t13 sub">Clicks · {RANGE_LABEL[k.range].title}</div>
           <h1 class="big">{k.total.toLocaleString()}</h1>
+          {k.views > 0 && (
+            <div class="t13 sub">
+              {k.views.toLocaleString()} {k.views === 1 ? "view" : "views"}
+              {k.total <= k.views && ` · ${Math.round((k.total / k.views) * 100)}% click rate`}
+            </div>
+          )}
         </div>
-        {k.everClicked && (
+        {k.everSeen && (
           <div class="stack" style="gap:6px">
             <div class="bars" role="img" aria-label={`${RANGE_LABEL[k.range].title}: ${clicksText(k.total)}`}>
               {k.bars.map((b) => (
@@ -382,9 +389,25 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
             </div>
           </div>
         )}
-        {!k.everClicked && <p class="t14 sub">When visitors tap a product on your page, the clicks show up here.</p>}
-        {k.everClicked && k.total === 0 && <p class="t14 sub">No clicks in this period.</p>}
+        {!k.everSeen && <p class="t14 sub">When people visit your page or tap a product, the numbers show up here.</p>}
+        {k.everSeen && k.total === 0 && k.views === 0 && <p class="t14 sub">No visits in this period.</p>}
       </div>
+      {k.sources.length > 0 && (
+        <div class="stack" id="sources">
+          <h2 class="h2" style="margin-bottom:4px">Where visitors came from</h2>
+          {k.sources.map((r) => (
+            <div class="kv" style="gap:12px;padding:10px 0">
+              <div class="stack" style="gap:6px;flex:1;min-width:0">
+                <div style="font-weight:500">{SOURCE_LABEL[r.source] ?? r.source}</div>
+                <div style="height:4px;border-radius:2px;background:var(--panel)">
+                  <div style={`height:4px;border-radius:2px;background:var(--ink);width:${Math.max(2, Math.round((r.views / k.views) * 100))}%`} />
+                </div>
+              </div>
+              <div class="t14" style="font-weight:600;white-space:nowrap;min-width:40px;text-align:right">{r.views.toLocaleString()}</div>
+            </div>
+          ))}
+        </div>
+      )}
       {k.topPosts.length > 0 && (
         <div class="stack" id="top-posts">
           <h2 class="h2" style="margin-bottom:4px">Top posts</h2>

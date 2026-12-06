@@ -169,7 +169,7 @@ function privacyJa(): Section[] {
       h: "",
       p: [
         "閲覧者について、本サービスは氏名や連絡先などの情報を取得せず、アクセス解析ツールも使っていません。ただし、上記の技術情報はサーバーの処理上記録されます。",
-        "公開ページの商品リンクが押されたときは、どのリンクが押されたかを日ごとの回数として記録し、利用者が管理画面でクリック数として見られるようにします。この記録には、IPアドレスやCookieなど閲覧者を見分ける情報は含めません。",
+        "公開ページが開かれたときと商品リンクが押されたときは、どこから来たか（Instagram、検索などの大まかな分類）とどのリンクが押されたかを、日ごとの回数として記録し、利用者が管理画面で見られるようにします。この記録には、IPアドレスやCookie、来る前のページのURLなど閲覧者を見分ける情報は含めません。",
       ],
     },
     {
@@ -307,7 +307,7 @@ function privacyEn(): Section[] {
       h: "",
       p: [
         "We do not collect names or contact details of visitors and do not use analytics tools. Technical data is still recorded by our servers.",
-        "When a product link on a profile page is clicked, we record which link was clicked as a daily count, so the user can see clicks in the dashboard. This record does not include anything that identifies the visitor, such as IP address or cookies.",
+        "When a profile page is opened or a product link on it is clicked, we record where the visitor came from (a broad category such as Instagram or search) and which link was clicked, as daily counts the user can see in the dashboard. This record does not include anything that identifies the visitor, such as IP address, cookies or the URL of the previous page.",
       ],
     },
     {
@@ -625,7 +625,7 @@ function deletionJa(): Section[] {
       ul: [
         "Instagramのアカウント情報（ID、ユーザー名、表示名、プロフィール画像のURL）とアクセストークン",
         "取り込んだ投稿のキャプション、一言目、投稿へのリンク、サムネイルのURL",
-        "AIが読み取った商品情報、商品リンク、商品リンクのクリック数",
+        "AIが読み取った商品情報、商品リンク、ページの閲覧数とクリック数",
         "楽天アフィリエイトID、公開ページの設定（表示名・自己紹介・テーマ）",
         "ブラウザ通知の登録情報",
         "公開プロフィールページ",
@@ -672,7 +672,7 @@ function deletionEn(): Section[] {
       ul: [
         "Instagram account details (ID, username, display name, profile picture URL) and the access token",
         "Imported captions, first sentences, post links and thumbnail URLs",
-        "Product details read by AI, product links and link click counts",
+        "Product details read by AI, product links, page view and click counts",
         "Your Rakuten affiliate ID and page settings (name, bio, theme)",
         "Browser notification subscriptions",
         "Your public profile page",
