@@ -9,6 +9,7 @@ import { amazonTagFor, checkForNewPosts, notifyNewPosts, refreshAmazonLinks, ref
 import { getVapid, notifyInfluencer } from "./lib/webpush";
 import { clickInsights, recordClick, RANGES, type Range } from "./lib/clicks";
 import {
+  BACK,
   ConnectionsPage,
   ProfileEditPage,
   ContentPage,
@@ -337,7 +338,7 @@ app.get("/admin/earnings", async (c) => {
 app.get("/admin/website", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
-  return c.html(<WebsitePage me={me} flash={c.req.query("saved") ? "Saved" : undefined} />);
+  return c.html(<WebsitePage me={me} from={c.req.query("from")} flash={c.req.query("saved") ? "Saved" : undefined} />);
 });
 
 // 連携一覧: Instagram・Amazon・楽天
@@ -359,7 +360,7 @@ app.get("/admin/connections", async (c) => {
 app.get("/admin/profile", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
-  return c.html(<ProfileEditPage me={me} flash={c.req.query("saved") ? "Saved" : undefined} />);
+  return c.html(<ProfileEditPage me={me} from={c.req.query("from")} flash={c.req.query("saved") ? "Saved" : undefined} />);
 });
 
 app.post("/admin/profile", async (c) => {
@@ -371,7 +372,9 @@ app.post("/admin/profile", async (c) => {
   await c.env.DB.prepare("UPDATE influencers SET display_name = ?1, bio = ?2, theme = ?3 WHERE id = ?4")
     .bind(text("displayName", 80) || null, text("bio", 300) || null, theme, s.influencerId)
     .run();
-  return c.redirect("/admin/profile?saved=1", 303);
+    // 保存したら同じ画面に「Saved」を出す。戻るボタンの行き先（開いたタブ）は引き継ぐ
+  const from = String(form.get("from") ?? "");
+  return c.redirect(`/admin/profile?saved=1${Object.hasOwn(BACK, from) ? `&from=${from}` : ""}`, 303);
 });
 
 // アフィリエイトID（連携一覧で入れる）: Amazon のトラッキングID・楽天のアフィリエイトID

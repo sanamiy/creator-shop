@@ -222,6 +222,22 @@ describe("アフィリエイトID（Amazon・楽天）", () => {
     expect(settings).toContain('href="/admin/account"');
   });
 
+  it("鉛筆の先と Settings はタブなしで、開いたタブへの戻るボタンがある", async () => {
+    const insights = await (await t.req("/admin/earnings", { as: "inf1" })).text();
+    expect(insights).toContain('href="/admin/profile?from=earnings"');
+    expect(insights).toContain('href="/admin/website?from=earnings"');
+    for (const path of ["/admin/profile?from=earnings", "/admin/website?from=earnings"]) {
+      const html = await (await t.req(path, { as: "inf1" })).text();
+      expect(html).not.toContain('aria-label="Main"');
+      expect(html).toContain('href="/admin/earnings" aria-label="Back"');
+    }
+    // 分からない from は Content へ
+    expect(await (await t.req("/admin/profile?from=toString", { as: "inf1" })).text()).toContain('href="/admin" aria-label="Back"');
+    const res = await t.req("/admin/profile", { ...t.form({ displayName: "A", theme: "light", from: "connections" }), as: "inf1" });
+    expect(res.headers.get("location")).toBe("/admin/profile?saved=1&from=connections");
+    expect(await (await t.req("/admin/account", { as: "inf1" })).text()).toContain('href="/admin/website" aria-label="Back"');
+  });
+
   it("プロフィール（名前・自己紹介・テーマ）を保存してもIDは消えない", async () => {
     const res = await t.req("/admin/profile", { ...t.form({ displayName: "新しい名前", bio: "", theme: "dark" }), as: "inf1" });
     expect(res.headers.get("location")).toBe("/admin/profile?saved=1");
@@ -270,7 +286,7 @@ describe("通知をオンにする案内", () => {
   });
 
   it("ページのリンクはアイコンのメニューから開く・コピーする（設定画面にリンクのブロックは出さない）", async () => {
-    for (const path of ["/admin", "/admin/earnings", "/admin/website"]) {
+    for (const path of ["/admin", "/admin/earnings", "/admin/connections"]) {
       const html = await (await t.req(path, { as: "inf1" })).text();
       expect(html).toContain('href="/inf1_handle"');
       expect(html).toContain('id="copy-page-link" data-path="/inf1_handle"');
@@ -278,7 +294,7 @@ describe("通知をオンにする案内", () => {
       expect(html).toContain('aria-label="Main"');
       // 上は自分のサイト風（名前＋鉛筆）。サービス名のロゴは出さない
       expect(html).toContain("Name inf1");
-      expect(html).toContain('href="/admin/profile" aria-label="Edit profile"');
+      expect(html).toMatch(/href="\/admin\/profile\?from=\w+" aria-label="Edit profile"/);
       expect(html).not.toContain('class="wordmark"');
     }
     expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain("Your posts");

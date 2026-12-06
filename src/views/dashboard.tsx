@@ -28,7 +28,7 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
         <header class="stack" style="padding:0 20px;border-bottom:1px solid var(--line)">
           <div class="row" style="height:52px;justify-content:space-between;margin:0 -8px">
             <span class="admin-tag" title="管理画面 / Admin">Admin</span>
-            <a class="icon-btn" href="/admin/profile" aria-label="Edit profile" title="Edit profile">
+            <a class="icon-btn" href={`/admin/profile?from=${props.tab}`} aria-label="Edit profile" title="Edit profile">
               <IconPencil />
             </a>
           </div>
@@ -49,7 +49,7 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
                 <button role="menuitem" type="button" id="copy-page-link" data-path={`/${props.me.handle}`}>
                   Copy link
                 </button>
-                <a role="menuitem" href="/admin/website">Settings</a>
+                <a role="menuitem" href={`/admin/website?from=${props.tab}`}>Settings</a>
                 <form action="/logout" method="post" style="margin:0" class="hair">
                   <button role="menuitem" type="submit">Log out</button>
                 </form>
@@ -79,6 +79,35 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
         )}
       </div>
       <script dangerouslySetInnerHTML={{ __html: COPY_LINK_JS }} />
+    </Layout>
+  );
+}
+
+/** タブから開いた編集画面の戻り先。from が分からないときは Content */
+export const BACK: Record<string, string> = { content: "/admin", earnings: "/admin/earnings", connections: "/admin/connections" };
+export const backHref = (from?: string) => (from && Object.hasOwn(BACK, from) ? BACK[from] : "/admin");
+
+/** 鉛筆やメニューから開く画面（プロフィール編集・設定・データ削除）。タブは出さず、左上の戻るボタンと見出しだけ */
+export function EditShell(props: { title: string; back: string; flash?: string; children: Child }) {
+  return (
+    <Layout title={`${props.title} · Creator Shoten`}>
+      <div class="frame">
+        <header class="row" style="height:56px;padding:0 12px 0 4px;border-bottom:1px solid var(--line);justify-content:space-between">
+          <a href={props.back} aria-label="Back" class="row" style="width:44px;height:44px;justify-content:center;color:var(--ink)">
+            <IconChevronLeft />
+          </a>
+          <h1 class="t15" style="font-weight:600">{props.title}</h1>
+          <span style="width:44px" aria-hidden="true" />
+        </header>
+        <main class="stack" style="padding:20px 20px 32px;gap:28px">
+          {props.children}
+        </main>
+        {props.flash && (
+          <div class="toast" role="status">
+            {props.flash}
+          </div>
+        )}
+      </div>
     </Layout>
   );
 }
@@ -505,15 +534,16 @@ export function ConnectionsPage(props: {
 }
 
 /** プロフィール編集（右上の鉛筆から。タブはない）: 名前・自己紹介・テーマ */
-export function ProfileEditPage(props: { me: Me & { bio: string | null; theme: string }; flash?: string }) {
+export function ProfileEditPage(props: { me: Me & { bio: string | null; theme: string }; from?: string; flash?: string }) {
   const themes = [
     { id: "light", label: "Light", swatch: "#FFFFFF", ink: "#111111" },
     { id: "dark", label: "Dark", swatch: "#111111", ink: "#F5F5F5" },
     { id: "paper", label: "Paper", swatch: "#F6F1E7", ink: "#1F1B16" },
   ];
   return (
-    <Shell tab="profile" me={props.me} title="Edit profile" flash={props.flash} pad="20px 20px 32px">
+    <EditShell title="Edit profile" back={backHref(props.from)} flash={props.flash}>
       <form action="/admin/profile" method="post" class="stack" style="gap:28px;margin:0">
+        {props.from && <input type="hidden" name="from" value={props.from} />}
         <div class="stack" style="gap:12px">
           <div class="field">
             <label for="site-name">Name</label>
@@ -550,14 +580,14 @@ export function ProfileEditPage(props: { me: Me & { bio: string | null; theme: s
           __html: `document.querySelectorAll('input[name=theme]').forEach(function(r){r.addEventListener('change',function(){document.querySelectorAll('input[name=theme]').forEach(function(x){x.parentElement.style.border=x.checked?'1.5px solid var(--ink)':'1px solid var(--line)'})})});`,
         }}
       />
-    </Shell>
+    </EditShell>
   );
 }
 
 /** 設定（アイコンメニューの Settings から）: 通知、言語、連携解除とデータ削除。プロフィールは鉛筆、連携は Connections タブ */
-export function WebsitePage(props: { me: Me; flash?: string }) {
+export function WebsitePage(props: { me: Me; from?: string; flash?: string }) {
   return (
-    <Shell tab="website" me={props.me} title="Settings" flash={props.flash} pad="20px 20px 32px">
+    <EditShell title="Settings" back={backHref(props.from)} flash={props.flash}>
       <PushSetting />
       <div class="stack">
         <h2 class="h2" style="margin-bottom:6px">Languages</h2>
@@ -582,7 +612,7 @@ export function WebsitePage(props: { me: Me; flash?: string }) {
         </a>
         <LegalLinks />
       </div>
-    </Shell>
+    </EditShell>
   );
 }
 
