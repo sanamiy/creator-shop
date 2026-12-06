@@ -25,6 +25,8 @@ import {
 import { ConnectPage } from "./views/onboarding";
 import { DataDeletionPage, PrivacyPage, TermsPage, type Lang } from "./views/legal";
 import { DeleteAccountPage } from "./views/account";
+import { addLink, getLink, LINK_TITLE_MAX, listLinks, MAX_LINKS, moveLink, movePinnedPost, normalizeUrl, pinPost, unpinPost, type PinnedPost } from "./lib/links";
+import { LinkEditPage } from "./views/links";
 import { LandingPage, ProfilePage, type ProfileInfluencer, type ProfileProduct } from "./views/site";
 import type { Context } from "hono";
 
@@ -209,7 +211,7 @@ app.get("/admin", async (c) => {
   // 開かれたときに新着を確認（5分に1回まで。裏で動かし、見つかれば通知が届く）
   c.executionCtx.waitUntil(checkForNewPosts(c.env, me.id));
   const platform = c.req.query("platform") ?? "all";
-  const [ig, review, posts] = await Promise.all([
+  const [ig, review, posts, links, pinned] = await Promise.all([
     igAccount(c, me.id),
     c.env.DB.prepare(
       `SELECT id, first_sentence, ${POST_IMAGE_SQL} AS image_url,
@@ -219,11 +221,18 @@ app.get("/admin", async (c) => {
       .bind(me.id)
       .all<ReviewItem>(),
     c.env.DB.prepare(
-      `SELECT id, first_sentence, media_type, status, permalink, ${POST_IMAGE_SQL} AS image_url
+      `SELECT id, first_sentence, media_type, status, permalink, pin_order, ${POST_IMAGE_SQL} AS image_url
        FROM posts WHERE influencer_id = ?1 ORDER BY posted_at DESC LIMIT 90`,
     )
       .bind(me.id)
       .all<ContentPost>(),
+    listLinks(c.env, me.id),
+    c.env.DB.prepare(
+      `SELECT id, first_sentence, status, ${POST_IMAGE_SQL} AS image_url
+       FROM posts WHERE influencer_id = ?1 AND pin_order IS NOT NULL ORDER BY pin_order, posted_at DESC`,
+    )
+      .bind(me.id)
+      .all<PinnedPost>(),
   ]);
   return c.html(
     <ContentPage
@@ -231,14 +240,18 @@ app.get("/admin", async (c) => {
       review={review.results}
       lastSyncedAt={ig?.last_synced_at ?? null}
       syncError={ig?.last_sync_error ?? null}
-      flash={c.req.query("synced") ? "Import finished." : undefined}
+      flash={c.req.query("synced") ? "Import finished." : LINK_FLASH[c.req.query("link") ?? ""]}
       askPush={!!c.req.query("synced") || review.results.length > 0}
       posts={posts.results}
+      links={links}
+      pinned={pinned.results}
       platform={platform}
       status="all"
     />,
   );
 });
+
+const LINK_FLASH: Record<string, string> = { added: "Link added", saved: "Saved", deleted: "Link deleted" };
 
 app.post("/admin/sync", async (c) => {
   const s = await getSession(c);
@@ -259,10 +272,10 @@ app.get("/admin/posts/:id", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
   const post = await c.env.DB.prepare(
-    "SELECT id, first_sentence, caption, permalink, status, confidence, error, posted_at FROM posts WHERE id = ?1 AND influencer_id = ?2",
+    "SELECT id, first_sentence, caption, permalink, status, confidence, error, posted_at, pin_order FROM posts WHERE id = ?1 AND influencer_id = ?2",
   )
     .bind(c.req.param("id"), me.id)
-    .first<Parameters<typeof PostReviewPage>[0]["post"]>();
+    .first<Parameters<typeof PostReviewPage>[0]["post"] & { pin_order: number | null }>();
   if (!post) return c.notFound();
   const { results } = await c.env.DB.prepare(
     "SELECT id, title, price, image_url, selected, provider FROM post_products WHERE post_id = ?1 ORDER BY rank",
@@ -270,7 +283,7 @@ app.get("/admin/posts/:id", async (c) => {
     .bind(post.id)
     .all<ReviewCandidate>();
   const amazonTag = await amazonTagFor(c.env, me.id);
-  return c.html(<PostReviewPage post={post} candidates={results} amazonEnabled={!!amazonTag} />);
+  return c.html(<PostReviewPage post={post} candidates={results} amazonEnabled={!!amazonTag} pinned={post.pin_order != null} />);
 });
 
 /** 投稿の確認: productId で商品を確定 / action=publish / publish_without_link / hide */
@@ -318,6 +331,10 @@ app.post("/admin/posts/:id", async (c) => {
     }
     return c.redirect(`/admin/posts/${postId}`, 303);
   }
+  if (action === "pin" || action === "unpin") {
+    await (action === "pin" ? pinPost : unpinPost)(c.env, s.influencerId, postId);
+    return c.redirect(action === "pin" ? "/admin#pinned" : `/admin/posts/${postId}`, 303);
+  }
   if (action === "publish") {
     await setStatus("published").run();
   } else if (action === "publish_without_link") {
@@ -326,6 +343,85 @@ app.post("/admin/posts/:id", async (c) => {
     await setStatus("hidden").run();
   }
   return c.redirect("/admin", 303);
+});
+
+/** 固定した投稿の並べ替え（Content タブの矢印） */
+app.post("/admin/posts/:id/move", async (c) => {
+  const s = await getSession(c);
+  if (!s) return toConnect(c);
+  const form = await c.req.formData();
+  await movePinnedPost(c.env, s.influencerId, c.req.param("id"), form.get("dir") === "up" ? -1 : 1);
+  return c.redirect("/admin#pinned", 303);
+});
+
+// ---- 自由に置くリンク（公開ページのボタン） ----
+
+const URL_ERROR = "Enter a web address, like https://youtube.com/@yourname";
+
+/** フォームの題名とURLを確かめる。URLは http / https だけ。題名が空ならドメインを使う */
+function readLinkForm(form: FormData) {
+  const rawUrl = String(form.get("url") ?? "").trim();
+  const url = normalizeUrl(rawUrl);
+  const rawTitle = String(form.get("title") ?? "").replace(/\s+/g, " ").trim().slice(0, LINK_TITLE_MAX);
+  const title = rawTitle || (url ? new URL(url).hostname.replace(/^www\./, "") : "");
+  return { url, title, values: { title: rawTitle, url: rawUrl } };
+}
+
+app.get("/admin/links/new", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  return c.html(<LinkEditPage />);
+});
+
+app.post("/admin/links", async (c) => {
+  const s = await getSession(c);
+  if (!s) return toConnect(c);
+  const f = readLinkForm(await c.req.formData());
+  if (!f.url) return c.html(<LinkEditPage values={f.values} error={URL_ERROR} />, 400);
+  const count = (await listLinks(c.env, s.influencerId)).length;
+  if (count >= MAX_LINKS) return c.html(<LinkEditPage values={f.values} error={`You can add up to ${MAX_LINKS} links.`} />, 400);
+  await addLink(c.env, s.influencerId, f.title, f.url);
+  return c.redirect("/admin?link=added#links", 303);
+});
+
+app.get("/admin/links/:id", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  const link = await getLink(c.env, me.id, c.req.param("id"));
+  if (!link) return c.notFound();
+  return c.html(<LinkEditPage link={link} />);
+});
+
+/** リンクの保存・隠す・表示・削除（action で切り替え） */
+app.post("/admin/links/:id", async (c) => {
+  const s = await getSession(c);
+  if (!s) return toConnect(c);
+  const link = await getLink(c.env, s.influencerId, c.req.param("id"));
+  if (!link) return c.notFound();
+  const form = await c.req.formData();
+  const action = String(form.get("action") ?? "save");
+  const db = c.env.DB;
+  const where = "WHERE id = ?2 AND influencer_id = ?3";
+  if (action === "delete") {
+    await db.prepare(`DELETE FROM profile_links WHERE id = ?1 AND influencer_id = ?2`).bind(link.id, s.influencerId).run();
+    return c.redirect("/admin?link=deleted#links", 303);
+  }
+  if (action === "hide" || action === "show") {
+    await db.prepare(`UPDATE profile_links SET hidden = ?1 ${where}`).bind(action === "hide" ? 1 : 0, link.id, s.influencerId).run();
+    return c.redirect("/admin#links", 303);
+  }
+  const f = readLinkForm(form);
+  if (!f.url) return c.html(<LinkEditPage link={link} values={f.values} error={URL_ERROR} />, 400);
+  await db.prepare(`UPDATE profile_links SET title = ?1, url = ?4 ${where}`).bind(f.title, link.id, s.influencerId, f.url).run();
+  return c.redirect("/admin?link=saved#links", 303);
+});
+
+app.post("/admin/links/:id/move", async (c) => {
+  const s = await getSession(c);
+  if (!s) return toConnect(c);
+  const form = await c.req.formData();
+  await moveLink(c.env, s.influencerId, c.req.param("id"), form.get("dir") === "up" ? -1 : 1);
+  return c.redirect("/admin#links", 303);
 });
 
 app.get("/admin/earnings", async (c) => {
@@ -550,7 +646,9 @@ app.get("/:handle", async (c) => {
 
   const { results: posts } = await db
     .prepare(
-      "SELECT id, first_sentence, permalink, posted_at, thumbnail_url FROM posts WHERE influencer_id = ?1 AND status = 'published' ORDER BY posted_at DESC LIMIT 60",
+      // 上に固定した投稿を先に（固定した順）、そのあとは新しい順
+      `SELECT id, first_sentence, permalink, posted_at, thumbnail_url FROM posts WHERE influencer_id = ?1 AND status = 'published'
+       ORDER BY pin_order IS NULL, pin_order, posted_at DESC LIMIT 60`,
     )
     .bind(influencer.id)
     .all<{ id: string; first_sentence: string | null; permalink: string | null; posted_at: string; thumbnail_url: string | null }>();
@@ -563,6 +661,8 @@ app.get("/:handle", async (c) => {
     .bind(influencer.id)
     .all<ProfileProduct & { post_id: string }>();
 
+  const links = await listLinks(c.env, influencer.id, { visibleOnly: true });
+
   const byPost = new Map<string, ProfileProduct[]>();
   for (const p of products) byPost.set(p.post_id, [...(byPost.get(p.post_id) ?? []), p]);
   c.header("cache-control", "public, max-age=60");
@@ -570,6 +670,7 @@ app.get("/:handle", async (c) => {
     <ProfilePage
       influencer={influencer}
       url={`${c.env.APP_URL}/${influencer.handle}`}
+      links={links}
       posts={posts.map((p) => ({ ...p, products: byPost.get(p.id) ?? [] }))}
       amazonAssociate={products.some((p) => p.provider === "amazon")}
     />,

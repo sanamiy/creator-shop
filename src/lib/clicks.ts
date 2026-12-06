@@ -12,9 +12,26 @@ export const RANGES: Range[] = ["week", "month", "year"];
 /** 日本時間の日付 YYYY-MM-DD */
 export const jstDay = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
 
-/** 押されたリンクを1回数える。公開中の投稿に付いているリンクだけ。数えたら true */
+/** 押されたリンクを1回数える。公開中の投稿に付いている商品リンクと、表示中の自由なリンクだけ。数えたら true */
 export async function recordClick(env: Bindings, productId: string, now = new Date(), ownInfluencerId?: string): Promise<boolean> {
   const db = env.DB;
+  // 自由に置いたリンク（"l:" + リンクのID）。投稿には付かないので post_id は空、サービス名は link
+  if (productId.startsWith("l:")) {
+    const linkId = productId.slice(2);
+    const l = await db
+      .prepare("SELECT influencer_id, title FROM profile_links WHERE id = ?1 AND hidden = 0")
+      .bind(linkId)
+      .first<{ influencer_id: string; title: string }>();
+    if (!l || l.influencer_id === ownInfluencerId) return false;
+    await db
+      .prepare(
+        `INSERT INTO link_clicks (influencer_id, day, post_id, product_id, provider, title, clicks) VALUES (?1, ?2, '', ?3, 'link', ?4, 1)
+         ON CONFLICT (influencer_id, day, post_id, product_id) DO UPDATE SET clicks = clicks + 1, title = excluded.title`,
+      )
+      .bind(l.influencer_id, jstDay(now), linkId, l.title)
+      .run();
+    return true;
+  }
   const link = await db
     .prepare(
       `SELECT p.influencer_id, pp.post_id, pp.provider, pp.title FROM post_products pp JOIN posts p ON p.id = pp.post_id
