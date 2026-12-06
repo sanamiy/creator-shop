@@ -99,6 +99,8 @@ export function HomePage(props: {
   lastSyncedAt: string | null;
   syncError: string | null;
   hasAffiliateId: boolean;
+  /** 取り込み直後や確認待ちがあるとき。通知がまだオフなら、オンにするかを一度だけ尋ねる */
+  askPush?: boolean;
 }) {
   return (
     <Shell tab="home" me={props.me} title="Home" flash={props.flash}>
@@ -152,7 +154,7 @@ export function HomePage(props: {
           <button class="btn sm">Import posts</button>
         </form>
       </div>
-      <PushCard />
+      {props.askPush && <PushPrompt />}
     </Shell>
   );
 }
@@ -549,6 +551,7 @@ export function WebsitePage(props: {
         <button class="btn primary lg">Save</button>
       </form>
 
+      <PushSetting />
       <div class="stack">
         <h2 class="h2" style="margin-bottom:6px">Languages</h2>
         <div class="kv hair">
@@ -582,45 +585,136 @@ document.querySelectorAll('input[name=theme]').forEach(function(r){r.addEventLis
   );
 }
 
-/** ブラウザ通知のオン/オフ。新しい投稿を取り込むと、商品の確認をお願いする通知が届く */
-function PushCard() {
+
+// ---------- ブラウザ通知 ----------
+// ページを開いただけではブラウザの許可ダイアログを出さない。
+// 自分たちの案内（Homeのシート、設定のスイッチ）で本人が押したときだけ許可を求める。
+// 結果（オンにした・テストを送った）は画面下に数秒だけ出るトーストで伝える。
+
+/** 通知の状態を調べ、オン・オフ・テスト送信をする共通の処理。設定のスイッチとHomeのシートの両方で使う */
+const PUSH_JS = `(function(){
+var $=function(id){return document.getElementById(id)};
+var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+var standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+var supported=('serviceWorker' in navigator)&&!!navigator.serviceWorker&&('PushManager' in window)&&('Notification' in window);
+var regP=supported?navigator.serviceWorker.register('/sw.js'):null;
+function toast(m){var o=document.querySelector('.toast');if(o)o.remove();var t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=m;(document.querySelector('.frame')||document.body).appendChild(t)}
+function b64(s){s=s.replace(/-/g,'+').replace(/_/g,'/');var b=atob(s+'==='.slice((s.length+3)%4));return Uint8Array.from(b,function(c){return c.charCodeAt(0)})}
+var json={'content-type':'application/json'};
+/* on / off / denied / ios（iPhoneでホーム画面に追加していない）/ unsupported */
+async function current(){
+  if(!supported)return ios&&!standalone?'ios':'unsupported';
+  if(Notification.permission==='denied')return 'denied';
+  var reg=await regP;var sub=await reg.pushManager.getSubscription();
+  return sub&&Notification.permission==='granted'?'on':'off';
+}
+async function enable(){
+  var p=await Notification.requestPermission();
+  if(p!=='granted')return p==='denied'?'denied':'off';
+  var reg=await navigator.serviceWorker.ready;var k=await (await fetch('/api/push/key')).json();
+  var sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(k.publicKey)});
+  var r=await fetch('/api/push/subscribe',{method:'POST',headers:json,body:JSON.stringify(sub)});
+  if(!r.ok)throw new Error('subscribe failed');
+  fetch('/api/push/test',{method:'POST',headers:json,body:'{"welcome":true}'});
+  return 'on';
+}
+async function disable(){
+  var reg=await navigator.serviceWorker.ready;var sub=await reg.pushManager.getSubscription();
+  if(sub){await fetch('/api/push/unsubscribe',{method:'POST',headers:json,body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe()}
+  return 'off';
+}
+var HINT={
+  denied:ios&&standalone?'Notifications are blocked. Turn them on in iPhone Settings > Notifications > Creator Shoten.':'Notifications are blocked for this site. Allow them in your browser\\'s site settings, then reload this page.',
+  ios:'On iPhone, add this site to your Home Screen first (Share > Add to Home Screen), then open it from there.',
+  unsupported:'This browser can\\'t show notifications.'
+};
+
+/* 設定のスイッチ */
+var sw=$('push-switch'),hint=$('push-hint'),test=$('push-test');
+function show(st){
+  if(!sw)return;
+  sw.setAttribute('aria-checked',st==='on'?'true':'false');
+  sw.disabled=st!=='on'&&st!=='off';
+  test.hidden=st!=='on';
+  hint.hidden=!HINT[st];hint.textContent=HINT[st]||'';
+}
+if(sw){
+  current().then(show);
+  sw.addEventListener('click',async function(){
+    var was=sw.getAttribute('aria-checked')==='true';sw.disabled=true;
+    try{var st=was?await disable():await enable();show(st);
+      toast(st==='on'?'Notifications on':st==='denied'?'Notifications blocked':'Notifications off');
+    }catch(e){show(was?'on':'off');toast(was?'Could not turn off. Try again.':'Could not turn on. Try again.')}
+  });
+  test.addEventListener('click',async function(){test.disabled=true;
+    try{var r=await (await fetch('/api/push/test',{method:'POST'})).json();toast(r.sent?'Test sent':'Could not send. Turn off and on again.')}
+    catch(e){toast('Could not send. Try again.')}finally{test.disabled=false}
+  });
+}
+
+/* Homeのシート: 通知がまだオフで、最近「あとで」を押していなければ一度だけ出す */
+var ask=$('push-ask');
+if(ask){
+  var KEY='cs_push_ask_until';
+  var later=function(days){try{localStorage.setItem(KEY,String(Date.now()+days*864e5))}catch(e){}ask.hidden=true};
+  var snoozed=false;try{snoozed=Number(localStorage.getItem(KEY)||0)>Date.now()}catch(e){}
+  if(!snoozed)current().then(function(st){
+    if(st!=='off'&&st!=='ios')return;
+    if(st==='ios'){$('push-ask-text').textContent=HINT.ios;$('push-ask-on').hidden=true;$('push-ask-later').textContent='OK'}
+    setTimeout(function(){ask.hidden=false},document.querySelector('.toast')?2600:400);
+  });
+  $('push-ask-later').addEventListener('click',function(){later(14)});
+  $('push-ask-on').addEventListener('click',async function(){
+    var b=$('push-ask-on');b.disabled=true;
+    try{var st=await enable();
+      if(st==='on'){later(3650);toast('Notifications on')}
+      else if(st==='denied'){later(3650);toast('Notifications blocked')}
+      else{later(14)}
+    }catch(e){toast('Could not turn on. Try again.')}finally{b.disabled=false}
+  });
+}
+})();`;
+
+/** 設定（Website）の通知スイッチ。今の状態はブラウザ側で調べて反映する */
+function PushSetting() {
   return (
-    <div class="panel stack" id="push" style="gap:10px">
-      <div class="h2">Notifications</div>
-      <p class="t14 sub" style="line-height:1.5" id="push-text">
-        Get a browser notification when a new post is imported, so you can check that the right product is linked.
+    <div class="stack" style="gap:8px" id="notifications">
+      <h2 class="h2">Notifications</h2>
+      <div class="kv hair" style="gap:16px;min-height:64px">
+        <label class="stack" for="push-switch" style="gap:2px;cursor:pointer">
+          <span style="font-weight:500">New post alerts</span>
+          <span class="t13 sub">When a new post needs a quick check</span>
+        </label>
+        <button class="switch" type="button" role="switch" aria-checked="false" id="push-switch" disabled />
+      </div>
+      <p class="t12 sub" id="push-hint" hidden style="line-height:1.5" />
+      <button class="link-btn t13" type="button" id="push-test" hidden style="align-self:flex-start;min-height:32px">
+        Send a test
+      </button>
+      <script dangerouslySetInnerHTML={{ __html: PUSH_JS }} />
+    </div>
+  );
+}
+
+/** Homeで一度だけ出す「通知をオンにする？」のシート。押したときだけブラウザの許可を求める */
+function PushPrompt() {
+  return (
+    <div class="sheet" id="push-ask" role="dialog" aria-labelledby="push-ask-title" hidden>
+      <div class="h2" id="push-ask-title">
+        Know when a post needs a check
+      </div>
+      <p class="t14 sub" id="push-ask-text" style="line-height:1.5">
+        Get a notification when a new post is imported, so you can confirm the product.
       </p>
       <div class="row" style="gap:8px">
-        <button class="btn sm primary" type="button" id="push-on">Turn on</button>
-        <button class="btn sm" type="button" id="push-test" hidden>Send a test</button>
-        <button class="link-btn t13" type="button" id="push-off" hidden style="min-height:36px">Turn off</button>
+        <button class="btn primary sm" type="button" id="push-ask-on">
+          Turn on
+        </button>
+        <button class="btn sm" type="button" id="push-ask-later">
+          Not now
+        </button>
       </div>
-      <script
-        dangerouslySetInnerHTML={{
-          __html: `(function(){
-var on=document.getElementById('push-on'),off=document.getElementById('push-off'),test=document.getElementById('push-test'),text=document.getElementById('push-text');
-function b64(s){s=s.replace(/-/g,'+').replace(/_/g,'/');var b=atob(s+'==='.slice((s.length+3)%4));return Uint8Array.from(b,function(c){return c.charCodeAt(0)})}
-function state(sub){on.hidden=!!sub;off.hidden=!sub;test.hidden=!sub;if(sub)text.textContent='Notifications are on for this browser.'}
-if(!('serviceWorker' in navigator)||!('PushManager' in window)){on.disabled=true;text.textContent='This browser does not support notifications. On iPhone, add this page to your Home Screen first.';return}
-navigator.serviceWorker.register('/sw.js').then(function(reg){return reg.pushManager.getSubscription()}).then(state);
-on.addEventListener('click',async function(){
-  on.disabled=true;
-  try{
-    if(await Notification.requestPermission()!=='granted'){text.textContent='Notifications are blocked. Allow them in your browser settings.';return}
-    var reg=await navigator.serviceWorker.ready;var k=await (await fetch('/api/push/key')).json();
-    var sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(k.publicKey)});
-    var r=await fetch('/api/push/subscribe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(sub)});
-    if(!r.ok)throw new Error('subscribe failed');state(sub);
-  }catch(e){text.textContent='Could not turn on notifications. Please try again.'}finally{on.disabled=false}
-});
-off.addEventListener('click',async function(){var reg=await navigator.serviceWorker.ready;var sub=await reg.pushManager.getSubscription();
-  if(sub){await fetch('/api/push/unsubscribe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe()}
-  state(null);text.textContent='Notifications are off.'});
-test.addEventListener('click',async function(){test.disabled=true;var r=await (await fetch('/api/push/test',{method:'POST'})).json();test.disabled=false;
-  text.textContent=r.sent?'Test sent. It should appear in a few seconds.':'Could not send. Turn notifications off and on again.'});
-})();`,
-        }}
-      />
+      <script dangerouslySetInnerHTML={{ __html: PUSH_JS }} />
     </div>
   );
 }

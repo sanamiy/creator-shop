@@ -223,6 +223,7 @@ app.get("/admin", async (c) => {
       syncError={ig?.last_sync_error ?? null}
       hasAffiliateId={!!(aff.rakuten || aff.amazon)}
       flash={c.req.query("synced") ? "Import finished." : undefined}
+      askPush={!!c.req.query("synced") || review.results.length > 0}
     />,
   );
 });
@@ -476,13 +477,16 @@ app.post("/api/push/unsubscribe", async (c) => {
   return c.json({ ok: true });
 });
 
-/** 動作確認用: 最新の投稿で確認通知を送る（投稿が無ければテスト文面） */
+/** 動作確認用: 最新の投稿で確認通知を送る（投稿が無いとき・オンにした直後は「通知はオンです」） */
 app.post("/api/push/test", async (c) => {
   const s = await getSession(c);
   if (!s) return c.json({ error: "unauthorized" }, 401);
-  const latest = await c.env.DB.prepare("SELECT id FROM posts WHERE influencer_id = ?1 ORDER BY posted_at DESC LIMIT 1")
-    .bind(s.influencerId)
-    .first<{ id: string }>();
+  const { welcome } = await c.req.json<{ welcome?: boolean }>().catch(() => ({ welcome: false }));
+  const latest = welcome
+    ? null
+    : await c.env.DB.prepare("SELECT id FROM posts WHERE influencer_id = ?1 ORDER BY posted_at DESC LIMIT 1")
+        .bind(s.influencerId)
+        .first<{ id: string }>();
   const sent = latest
     ? await notifyNewPosts(c.env, s.influencerId, [latest.id])
     : await notifyInfluencer(c.env, s.influencerId, { title: "通知はオンです", body: "新しい投稿を取り込むと、ここでお知らせします。", url: "/admin" });
