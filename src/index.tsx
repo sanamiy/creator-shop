@@ -343,7 +343,6 @@ app.get("/admin/connections", async (c) => {
   return c.html(
     <ConnectionsPage
       me={me}
-      siteUrl={`${c.env.APP_URL}/${me.handle}`}
       igUsername={ig?.username ?? null}
       affiliate={{ amazon: aff.amazon, rakuten: aff.rakuten }}
       flash={c.req.query("saved") ? "Saved" : undefined}
@@ -394,7 +393,6 @@ app.post("/admin/affiliate", async (c) => {
     return c.html(
       <ConnectionsPage
         me={me}
-        siteUrl={`${c.env.APP_URL}/${me.handle}`}
         igUsername={(await igAccount(c, me.id))?.username ?? null}
         affiliate={{ amazon: amazonTag, rakuten: affiliateId }}
         errors={errors}

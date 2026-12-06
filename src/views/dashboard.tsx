@@ -372,9 +372,8 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
 // ---------- 7. Website ----------
 
 /** アフィリエイトIDの入力欄（Amazon・楽天で同じ形）。ラベルと「Find it」のリンク、入力欄、形が違うときだけエラー */
-function AffiliateField(props: { id: string; name: string; label: string; value: string; placeholder: string; error?: string; link: string; note?: string }) {
+function AffiliateField(props: { id: string; name: string; label: string; value: string; placeholder: string; error?: string; link: string }) {
   const errId = `${props.id}-err`;
-  const noteId = `${props.id}-note`;
   return (
     <div class="field">
       <div class="row" style="justify-content:space-between;gap:8px">
@@ -394,16 +393,11 @@ function AffiliateField(props: { id: string; name: string; label: string; value:
         autocapitalize="off"
         spellcheck={false}
         aria-invalid={props.error ? "true" : undefined}
-        aria-describedby={[props.error && errId, props.note && noteId].filter(Boolean).join(" ") || undefined}
+        aria-describedby={props.error ? errId : undefined}
       />
       {props.error && (
         <p class="t12 err-text" id={errId}>
           {props.error}
-        </p>
-      )}
-      {props.note && (
-        <p class="t12 sub" id={noteId} style="line-height:1.5">
-          {props.note}
         </p>
       )}
     </div>
@@ -413,7 +407,6 @@ function AffiliateField(props: { id: string; name: string; label: string; value:
 /** 連携一覧（Connections タブ）: Instagram・Amazon・楽天を1行ずつ。Amazon・楽天はここでIDを入れる */
 export function ConnectionsPage(props: {
   me: Me;
-  siteUrl: string;
   igUsername: string | null;
   /** 入力欄に出す値（入力エラーのときは打った内容） */
   affiliate: { amazon: string; rakuten: string };
@@ -448,7 +441,6 @@ export function ConnectionsPage(props: {
           placeholder="yourname-22"
           error={props.errors?.amazon}
           link="https://affiliate.amazon.co.jp/"
-          note={`Also add ${props.siteUrl.replace(/^https?:\/\//, "")} to your Associates website list.`}
         />
         <AffiliateField
           id="rakuten-id"
