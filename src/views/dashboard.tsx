@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 import { IconChevronLeft, IconChevronRight, IconPlay, IconTag } from "./icons";
 import { Layout } from "./layout";
+import { LegalLinks } from "./legal";
 
 export type Tab = "home" | "content" | "guides" | "earnings" | "website";
 const TABS: { id: Tab; label: string; href: string }[] = [
@@ -520,6 +521,14 @@ export function WebsitePage(props: {
           <div>Chinese</div>
           <span class="soon-tag">Soon</span>
         </div>
+      </div>
+      <div class="stack" style="gap:8px">
+        <h2 class="h2">Account</h2>
+        <a class="kv hair" href="/admin/account" style="text-decoration:none;color:var(--ink)">
+          <div>連携解除とデータ削除 / Disconnect and delete data</div>
+          <IconChevronRight />
+        </a>
+        <LegalLinks />
       </div>
       <script
         dangerouslySetInnerHTML={{

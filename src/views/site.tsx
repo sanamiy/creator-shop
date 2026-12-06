@@ -1,5 +1,6 @@
 import { IconShare } from "./icons";
 import { Layout } from "./layout";
+import { LegalLinks } from "./legal";
 
 export type ProfileInfluencer = { handle: string; display_name: string | null; bio: string | null; avatar_url: string | null; theme: string; ig_username: string | null };
 export type ProfileProduct = { id: string; provider: string; title: string; price: number | null; image_url: string | null; affiliate_url: string };
@@ -41,6 +42,9 @@ export function LandingPage(props: { loggedIn?: boolean } = {}) {
             </>
           )}
         </div>
+        <footer>
+          <LegalLinks />
+        </footer>
       </main>
     </Layout>
   );
@@ -165,6 +169,7 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
           <div>
             Made with <a href="/">Creator Shoten</a>
           </div>
+          <LegalLinks />
         </footer>
       </div>
       <script
