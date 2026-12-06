@@ -1,6 +1,7 @@
 import { IconCheck, IconInstagram } from "./icons";
 import { Layout } from "./layout";
 import { LegalLinks } from "./legal";
+import { guideUrl } from "./guide";
 
 /** 1. Onboarding - Connect */
 export function ConnectPage(props: { igUsername?: string | null; error?: string }) {
@@ -41,7 +42,11 @@ export function ConnectPage(props: { igUsername?: string | null; error?: string 
             Only your own posts are read, and no photos or videos are copied. Confident matches go live automatically; you can hide any post.
           </div>
           <div class="t12 sub" style="line-height:1.5;text-align:center">
-            Requires an Instagram Creator or Business account. By connecting, you agree to the <a href="/terms">利用規約</a> and{" "}
+            Requires an Instagram{" "}
+            <a href={guideUrl("instagram-pro")} target="_blank" rel="noopener noreferrer">
+              Creator or Business account
+            </a>
+            . By connecting, you agree to the <a href="/terms">利用規約</a> and{" "}
             <a href="/privacy">プライバシーポリシー</a>.
           </div>
           <LegalLinks />
