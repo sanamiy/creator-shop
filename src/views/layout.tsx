@@ -76,6 +76,10 @@ textarea.input{padding:12px 14px;line-height:1.5;resize:none}
 .acct.hero>.acct-menu{right:auto;left:50%;transform:translateX(-50%);top:76px;text-align:left}
 .icon-btn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:var(--ink);text-decoration:none}
 .acct-menu a,.acct-menu button{min-height:44px;padding:0 14px;display:flex;align-items:center;width:100%;border:none;background:transparent;font:500 14px Inter,system-ui,sans-serif;color:var(--ink);text-decoration:none;text-align:left;cursor:pointer}
+.copy-link{padding:10px 14px 8px;display:flex;flex-direction:column;gap:8px}
+.copy-link .chips{gap:6px;flex-wrap:nowrap}
+.acct.hero>.acct-menu:has(.copy-link){min-width:300px}
+.acct-menu .copy-link .chip{width:auto;min-height:32px;padding:0 12px;font-size:13px;border:1px solid var(--line);border-radius:999px;display:inline-flex}
 .admin-tag{font-size:11px;font-weight:600;letter-spacing:.04em;padding:3px 7px;border-radius:6px;background:var(--panel);color:var(--sub)}
 .soon-tag{font-size:11px;font-weight:600;padding:3px 7px;border-radius:6px;border:1px solid var(--line);color:var(--sub)}
 `;

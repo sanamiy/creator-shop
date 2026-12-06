@@ -273,7 +273,9 @@ describe("通知をオンにする案内", () => {
     for (const path of ["/admin", "/admin/earnings", "/admin/website"]) {
       const html = await (await t.req(path, { as: "inf1" })).text();
       expect(html).toContain('href="/inf1_handle"');
-      expect(html).toContain('id="copy-page-link" data-path="/inf1_handle"');
+      expect(html).toContain('id="copy-page-link"');
+      // 貼る場所ごとの短い目印。Other は目印なし
+      for (const q of ["?from=ig", "?from=tt", "?from=x", ""]) expect(html).toContain(`data-path="/inf1_handle${q}"`);
       expect(html).toMatch(/class="admin-tag"[^>]*>Admin</);
       expect(html).toContain('aria-label="Main"');
       // 上は自分のサイト風（名前＋鉛筆）。サービス名のロゴは出さない

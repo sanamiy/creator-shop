@@ -19,7 +19,7 @@ export type Me = { handle: string; display_name: string | null; avatar_url: stri
 /**
  * 管理画面共通のヘッダー。上は公開ページと同じつくり（中央にアイコンと名前）にして「自分のサイト」を編集している感覚にする。
  * 左上は公開ページの「PR」の位置に「Admin」、右上は共有ボタンの位置に鉛筆（名前・自己紹介・テーマの編集へ）。
- * アイコンを押すとアカウントメニュー（View my page / Copy link / Settings / Log out）。その下にタブ。
+ * アイコンを押すとアカウントメニュー（View my page / Copy link for 貼る場所 / Settings / Log out）。その下にタブ。
  */
 export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; children: Child; pad?: string }) {
   const name = props.me.display_name || props.me.handle;
@@ -47,9 +47,17 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
                 <div class="t13 sub" style="padding:8px 14px 6px">@{props.me.handle}</div>
                 <a role="menuitem" href={`/${props.me.handle}`} target="_blank" rel="noopener">View my page</a>
                 {/* Instagramのプロフィールに貼るリンク。コピーしたらトーストで知らせる */}
-                <button role="menuitem" type="button" id="copy-page-link" data-path={`/${props.me.handle}`}>
-                  Copy link
-                </button>
+                {/* 貼る場所ごとに目印（?from=）付きのリンクをコピーする。Insights の訪問元がその場所として数えられる */}
+                <div class="copy-link hair" role="group" aria-label="Copy link" id="copy-page-link">
+                  <div class="t13 sub">Copy link for</div>
+                  <div class="chips">
+                    {COPY_PLACES.map((p) => (
+                      <button type="button" class="chip" role="menuitem" data-path={`/${props.me.handle}${p.q}`}>
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <a role="menuitem" href="/admin/website">Settings</a>
                 <form action="/logout" method="post" style="margin:0" class="hair">
                   <button role="menuitem" type="submit">Log out</button>
@@ -84,8 +92,16 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
   );
 }
 
-/** アカウントメニューの「Copy link」: 自分のページのURLをコピーし、メニューを閉じてトーストを出す */
-const COPY_LINK_JS = `document.getElementById('copy-page-link')?.addEventListener('click',function(e){var b=e.currentTarget;var url=new URL(b.dataset.path,location.origin).href;
+/** 貼る場所の選択肢。目印は短く（公開ページは目印を数えたあとアドレスバーから消す）。Other は目印なしの今までのリンク */
+const COPY_PLACES = [
+  { label: "Instagram", q: "?from=ig" },
+  { label: "TikTok", q: "?from=tt" },
+  { label: "X", q: "?from=x" },
+  { label: "Other", q: "" },
+];
+
+/** アカウントメニューの「Copy link for」: 選んだ場所用の自分のページのURLをコピーし、メニューを閉じてトーストを出す */
+const COPY_LINK_JS = `document.getElementById('copy-page-link')?.addEventListener('click',function(e){var b=e.target.closest('button[data-path]');if(!b)return;var url=new URL(b.dataset.path,location.origin).href;
 function toast(m){var o=document.querySelector('.toast');if(o)o.remove();var t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=m;(document.querySelector('.frame')||document.body).appendChild(t)}
 navigator.clipboard.writeText(url).then(function(){b.closest('details').open=false;toast('Link copied')},function(){toast("Couldn't copy the link")})});`;
 
