@@ -42,6 +42,14 @@ Cloudflare Workers（Hono）/ D1（データベース）/ Claude API（`claude-s
 - リンクはAPIが返したURLをそのまま使い、短縮やリダイレクトでの加工はしない
 - サービスを追加するときは `src/lib/affiliate/types.ts` の `AffiliateProvider` を実装し、`src/lib/affiliate/index.ts` に登録する
 
+## はじめかたガイド（guide/）
+
+インフルエンサー向けのセットアップ手順をまとめた静的サイト。本体とは別の Worker `creator-shop-guide`（`https://creator-shop-guide.sanami-53a.workers.dev`）で配信する。
+
+- 中身は `guide/public/` の HTML と CSS だけ。`npx wrangler dev --config guide/wrangler.jsonc` でローカル確認
+- `guide/` を変えて main に入ると `.github/workflows/guide.yml` がデプロイする（本体と同じ Cloudflare のシークレットを使う）
+- 管理画面の「Find it」などから各手順へ直接飛べるよう、見出しに固定のアンカーを付けている: `#instagram` `#instagram-pro` `#connect` `#amazon` `#amazon-id` `#amazon-dedicated` `#amazon-enter` `#amazon-site` `#rakuten` `#rakuten-id` `#rakuten-enter` `#bio`。名前を変えるとリンクが切れるので変えない
+
 ## 開発
 
 ```bash

@@ -1,0 +1,32 @@
+name: Guide
+
+# はじめかたガイド（guide/）を main に入ったときだけデプロイする。本体のデプロイとは別の Worker（creator-shop-guide）
+on:
+  push:
+    branches: [main]
+    paths: ["guide/**", ".github/workflows/guide.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy guide
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    concurrency:
+      group: deploy-guide
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Deploy
+        run: npx wrangler deploy --config guide/wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
