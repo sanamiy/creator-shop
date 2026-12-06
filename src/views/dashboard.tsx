@@ -3,12 +3,11 @@ import { IconChevronLeft, IconChevronRight, IconPencil, IconPlay, IconTag } from
 import { Layout } from "./layout";
 import { LegalLinks } from "./legal";
 
-export type Tab = "home" | "content" | "earnings" | "website";
+/** タブは「Content（ページに出す投稿とリンクの編集）」と「Insights（数字）」の2つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
+export type Tab = "content" | "earnings" | "website";
 const TABS: { id: Tab; label: string; href: string }[] = [
-  { id: "home", label: "Home", href: "/admin" },
-  { id: "content", label: "Content", href: "/admin/content" },
-  { id: "earnings", label: "Earnings", href: "/admin/earnings" },
-  { id: "website", label: "Website", href: "/admin/website" },
+  { id: "content", label: "Content", href: "/admin" },
+  { id: "earnings", label: "Insights", href: "/admin/earnings" },
 ];
 
 export type Me = { handle: string; display_name: string | null; avatar_url: string | null };
@@ -108,77 +107,7 @@ function Thumb(props: { src?: string | null; w?: number; h?: number }) {
   );
 }
 
-// ---------- 2. Home ----------
-
 export type ReviewItem = { id: string; first_sentence: string | null; candidates: number; image_url: string | null };
-
-export function HomePage(props: {
-  me: Me;
-  flash?: string;
-  counts: { posts: number; live: number; picks: number };
-  review: ReviewItem[];
-  lastSyncedAt: string | null;
-  syncError: string | null;
-  hasAffiliateId: boolean;
-  /** 取り込み直後や確認待ちがあるとき。通知がまだオフなら、オンにするかを一度だけ尋ねる */
-  askPush?: boolean;
-}) {
-  return (
-    <Shell tab="home" me={props.me} title="Home" flash={props.flash}>
-      <div class="stack" style="gap:6px">
-        <div class="t13 sub">Earnings this month</div>
-        <h1 class="big">—</h1>
-        <div class="t13 sub">Earnings reports are coming soon</div>
-      </div>
-      <div class="stats">
-        <div>
-          <div class="v">{props.counts.posts.toLocaleString()}</div>
-          <div class="l">Posts</div>
-        </div>
-        <div>
-          <div class="v">{props.counts.live.toLocaleString()}</div>
-          <div class="l">Live</div>
-        </div>
-        <div>
-          <div class="v">{props.counts.picks.toLocaleString()}</div>
-          <div class="l">Picks</div>
-        </div>
-      </div>
-      {props.syncError && <p class="notice err">Sync error: {props.syncError}</p>}
-      {!props.hasAffiliateId && (
-        <a class="list-row" href="/admin/website#affiliate" style="border-top:1px solid var(--line)">
-          <Thumb />
-          <div class="stack" style="gap:4px;min-width:0">
-            <div class="title">Add your affiliate ID</div>
-            <div class="t13 sub">Amazon or Rakuten. Needed before product links can be added</div>
-          </div>
-        </a>
-      )}
-      <div class="stack" style="gap:4px">
-        <div class="between">
-          <h2 class="h2">To review</h2>
-          <a class="t13 sub" href="/admin/content?status=review">See all</a>
-        </div>
-        {props.review.length === 0 && <p class="t14 sub" style="padding:14px 0">Nothing to review. New posts are checked when you open this page ({ago(props.lastSyncedAt).replace("synced", "last check")}).</p>}
-        {props.review.slice(0, 5).map((r) => (
-          <a class="list-row" href={`/admin/posts/${r.id}`}>
-            <Thumb src={r.image_url} />
-            <div class="stack" style="gap:4px;min-width:0">
-              <div class="title">{r.first_sentence || "(no caption)"}</div>
-              <div class="t13 sub">
-                {r.candidates > 0 ? `New post · ${r.candidates} products to confirm` : "New post · no product found"}
-              </div>
-            </div>
-          </a>
-        ))}
-        <form action="/admin/sync" method="post" style="margin:16px 0 0">
-          <button class="btn sm">Import posts</button>
-        </form>
-      </div>
-      {props.askPush && <PushPrompt />}
-    </Shell>
-  );
-}
 
 // ---------- 3. Content ----------
 
@@ -192,21 +121,61 @@ export type ContentPost = {
 };
 const BADGE: Record<string, string> = { published: "Live", needs_review: "Review", hidden: "Hidden", error: "Error", pending: "New" };
 
+/** ログインして最初に開く画面。上に確認待ちの投稿、その下にページに出ている投稿の一覧 */
 export function ContentPage(props: {
   me: Me;
+  flash?: string;
+  review: ReviewItem[];
+  lastSyncedAt: string | null;
+  syncError: string | null;
+  hasAffiliateId: boolean;
+  /** 取り込み直後や確認待ちがあるとき。通知がまだオフなら、オンにするかを一度だけ尋ねる */
+  askPush?: boolean;
   posts: ContentPost[];
   platform: string;
   status: string;
 }) {
   const chip = (id: string, label: string) => (
-    <a class={`chip${props.platform === id ? " on" : ""}`} href={`/admin/content?platform=${id}`} role="tab" aria-selected={props.platform === id}>
+    <a class={`chip${props.platform === id ? " on" : ""}`} href={`/admin?platform=${id}#posts`} role="tab" aria-selected={props.platform === id}>
       {label}
     </a>
   );
   const showIg = props.platform === "all" || props.platform === "instagram";
   return (
-    <Shell tab="content" me={props.me} title="Content" pad="20px 0 32px">
-      <div class="chips" role="tablist" aria-label="Filter by platform" style="padding:0 20px">
+    <Shell tab="content" me={props.me} title="Content" flash={props.flash} pad="20px 0 32px">
+      <div class="stack" style="padding:0 20px;gap:20px">
+        {props.syncError && <p class="notice err">Sync error: {props.syncError}</p>}
+        {!props.hasAffiliateId && (
+          <a class="list-row" href="/admin/website#affiliate" style="border-top:1px solid var(--line)">
+            <Thumb />
+            <div class="stack" style="gap:4px;min-width:0">
+              <div class="title">Add your affiliate ID</div>
+              <div class="t13 sub">Amazon or Rakuten. Needed before product links can be added</div>
+            </div>
+          </a>
+        )}
+        <div class="stack" style="gap:4px" id="review">
+          <h2 class="h2">To review</h2>
+          {props.review.length === 0 && (
+            <p class="t14 sub" style="padding:14px 0">
+              Nothing to review. New posts are checked when you open this page ({ago(props.lastSyncedAt).replace("synced", "last check")}).
+            </p>
+          )}
+          {props.review.map((r) => (
+            <a class="list-row" href={`/admin/posts/${r.id}`}>
+              <Thumb src={r.image_url} />
+              <div class="stack" style="gap:4px;min-width:0">
+                <div class="title">{r.first_sentence || "(no caption)"}</div>
+                <div class="t13 sub">{r.candidates > 0 ? `New post · ${r.candidates} products to confirm` : "New post · no product found"}</div>
+              </div>
+            </a>
+          ))}
+          <form action="/admin/sync" method="post" style="margin:16px 0 0">
+            <button class="btn sm">Import posts</button>
+          </form>
+        </div>
+      </div>
+      <div class="chips" role="tablist" aria-label="Filter by platform" style="padding:0 20px" id="posts">
         {chip("all", "All")}
         {chip("instagram", "Instagram")}
         {chip("tiktok", "TikTok")}
@@ -236,12 +205,13 @@ export function ContentPage(props: {
         </div>
       ) : (
         <p class="t14 sub" style="padding:0 20px">
-          {showIg ? "No posts yet. Press Import posts on Home to fetch your latest posts." : "This platform is coming soon."}
+          {showIg ? "No posts yet. Press Import posts to fetch your latest posts." : "This platform is coming soon."}
         </p>
       )}
       <p class="t12 sub" style="padding:0 20px;line-height:1.5">
         Photos and videos stay on Instagram. Tiles show the matched product image, or the first line of the caption.
       </p>
+      {props.askPush && <PushPrompt />}
     </Shell>
   );
 }
@@ -365,9 +335,24 @@ function AmazonSearchLink(props: { postId: string; link?: ReviewCandidate }) {
 
 // ---------- 6. Earnings（見た目のみ） ----------
 
-export function EarningsPage(props: { me: Me }) {
+/** Insights: 数字を見るページ（投稿・公開中・商品リンクの数と、収益） */
+export function EarningsPage(props: { me: Me; counts: { posts: number; live: number; picks: number } }) {
   return (
-    <Shell tab="earnings" me={props.me} title="Earnings">
+    <Shell tab="earnings" me={props.me} title="Insights">
+      <div class="stats">
+        <div>
+          <div class="v">{props.counts.posts.toLocaleString()}</div>
+          <div class="l">Posts</div>
+        </div>
+        <div>
+          <div class="v">{props.counts.live.toLocaleString()}</div>
+          <div class="l">Live</div>
+        </div>
+        <div>
+          <div class="v">{props.counts.picks.toLocaleString()}</div>
+          <div class="l">Picks</div>
+        </div>
+      </div>
       <div class="chips">
         <span class="chip">Week</span>
         <span class="chip on">Month</span>
@@ -559,10 +544,10 @@ export function WebsitePage(props: {
 
 // ---------- ブラウザ通知 ----------
 // ページを開いただけではブラウザの許可ダイアログを出さない。
-// 自分たちの案内（Homeのシート、設定のスイッチ）で本人が押したときだけ許可を求める。
+// 自分たちの案内（Contentのシート、設定のスイッチ）で本人が押したときだけ許可を求める。
 // 結果（オンにした・テストを送った）は画面下に数秒だけ出るトーストで伝える。
 
-/** 通知の状態を調べ、オン・オフ・テスト送信をする共通の処理。設定のスイッチとHomeのシートの両方で使う */
+/** 通知の状態を調べ、オン・オフ・テスト送信をする共通の処理。設定のスイッチとContentのシートの両方で使う */
 const PUSH_JS = `(function(){
 var $=function(id){return document.getElementById(id)};
 var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -623,7 +608,7 @@ if(sw){
   });
 }
 
-/* Homeのシート: 通知がまだオフで、最近「あとで」を押していなければ一度だけ出す */
+/* Contentのシート: 通知がまだオフで、最近「あとで」を押していなければ一度だけ出す */
 var ask=$('push-ask');
 if(ask){
   var KEY='cs_push_ask_until';
@@ -667,7 +652,7 @@ function PushSetting() {
   );
 }
 
-/** Homeで一度だけ出す「通知をオンにする？」のシート。押したときだけブラウザの許可を求める */
+/** Contentで一度だけ出す「通知をオンにする？」のシート。押したときだけブラウザの許可を求める */
 function PushPrompt() {
   return (
     <div class="sheet" id="push-ask" role="dialog" aria-labelledby="push-ask-title" hidden>

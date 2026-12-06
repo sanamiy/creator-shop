@@ -10,7 +10,6 @@ import { getVapid, notifyInfluencer } from "./lib/webpush";
 import {
   ContentPage,
   EarningsPage,
-  HomePage,
   PostReviewPage,
   WebsitePage,
   type ContentPost,
@@ -197,13 +196,14 @@ app.get("/admin/connect", async (c) => {
   return c.html(<ConnectPage igUsername={ig?.username} error={c.req.query("error")} />);
 });
 
+// ログインして最初に開く画面（Content）: 確認待ちの投稿と、ページに出す投稿の一覧
 app.get("/admin", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
   // 開かれたときに新着を確認（5分に1回まで。裏で動かし、見つかれば通知が届く）
   c.executionCtx.waitUntil(checkForNewPosts(c.env, me.id));
-  const [n, ig, aff, review] = await Promise.all([
-    counts(c, me.id),
+  const platform = c.req.query("platform") ?? "all";
+  const [ig, aff, review, posts] = await Promise.all([
     igAccount(c, me.id),
     ownAffiliateIds(c, me.id),
     c.env.DB.prepare(
@@ -213,17 +213,25 @@ app.get("/admin", async (c) => {
     )
       .bind(me.id)
       .all<ReviewItem>(),
+    c.env.DB.prepare(
+      `SELECT id, first_sentence, media_type, status, permalink, ${POST_IMAGE_SQL} AS image_url
+       FROM posts WHERE influencer_id = ?1 ORDER BY posted_at DESC LIMIT 90`,
+    )
+      .bind(me.id)
+      .all<ContentPost>(),
   ]);
   return c.html(
-    <HomePage
+    <ContentPage
       me={me}
-      counts={n}
       review={review.results}
       lastSyncedAt={ig?.last_synced_at ?? null}
       syncError={ig?.last_sync_error ?? null}
       hasAffiliateId={!!(aff.rakuten || aff.amazon)}
       flash={c.req.query("synced") ? "Import finished." : undefined}
       askPush={!!c.req.query("synced") || review.results.length > 0}
+      posts={posts.results}
+      platform={platform}
+      status="all"
     />,
   );
 });
@@ -237,21 +245,10 @@ app.post("/admin/sync", async (c) => {
   return c.redirect("/admin?synced=1", 303);
 });
 
-app.get("/admin/content", async (c) => {
-  const me = await loadMe(c);
-  if (!me) return toConnect(c);
-  const platform = c.req.query("platform") ?? "all";
-  const status = c.req.query("status");
-  const posts = await c.env.DB.prepare(
-    `SELECT id, first_sentence, media_type, status, permalink, ${POST_IMAGE_SQL} AS image_url
-     FROM posts WHERE influencer_id = ?1 ${status === "review" ? "AND status = 'needs_review'" : ""}
-     ORDER BY posted_at DESC LIMIT 90`,
-  )
-    .bind(me.id)
-    .all<ContentPost>();
-  return c.html(
-    <ContentPage me={me} posts={posts.results} platform={platform} status={status ?? "all"} />,
-  );
+// 以前の Content タブのURL（通知やブックマーク）は、いまの最初の画面へ
+app.get("/admin/content", (c) => {
+  const platform = c.req.query("platform");
+  return c.redirect(platform ? `/admin?platform=${encodeURIComponent(platform)}` : "/admin", 302);
 });
 
 app.get("/admin/posts/:id", async (c) => {
@@ -329,7 +326,7 @@ app.post("/admin/posts/:id", async (c) => {
 
 app.get("/admin/earnings", async (c) => {
   const me = await loadMe(c);
-  return me ? c.html(<EarningsPage me={me} />) : toConnect(c);
+  return me ? c.html(<EarningsPage me={me} counts={await counts(c, me.id)} />) : toConnect(c);
 });
 
 app.get("/admin/website", async (c) => {
