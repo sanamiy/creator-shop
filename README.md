@@ -48,7 +48,7 @@ Cloudflare Workers（Hono）/ D1（データベース）/ Claude API（`claude-s
 
 - 中身は `guide/public/` の HTML と CSS だけ。`npx wrangler dev --config guide/wrangler.jsonc` でローカル確認
 - `guide/` を変えて main に入ると `.github/workflows/guide.yml` がデプロイする（本体と同じ Cloudflare のシークレットを使う）
-- 管理画面の「Find it」などから各手順へ直接飛べるよう、見出しに固定のアンカーを付けている: `#instagram` `#instagram-pro` `#connect` `#amazon` `#amazon-id` `#amazon-enter` `#amazon-site` `#rakuten` `#rakuten-id` `#rakuten-enter` `#bio`。名前を変えるとリンクが切れるので変えない
+- 管理画面の「Find it」などから各手順へ直接飛べるよう、見出しに固定のアンカーを付けている: `#instagram` `#instagram-pro` `#connect` `#amazon` `#amazon-id` `#amazon-dedicated` `#amazon-enter` `#amazon-site` `#rakuten` `#rakuten-id` `#rakuten-enter` `#bio`。名前を変えるとリンクが切れるので変えない
 
 ## 開発
 
