@@ -7,6 +7,13 @@
 import type { Bindings } from "../env";
 import type { AffiliateCredentials, AffiliateProvider, ProductCandidate, ProductQuery } from "./types";
 
+/** 本人の楽天アフィリエイトIDの形（例: 0ea62065.34400275.0ea62066.204f04c0。英数字8文字×4をドットでつなぐ） */
+export const RAKUTEN_AFFILIATE_ID_PATTERN = /^[0-9a-f]{8}(\.[0-9a-f]{8}){3}$/i;
+
+export function isValidRakutenAffiliateId(id: string): boolean {
+  return RAKUTEN_AFFILIATE_ID_PATTERN.test(id);
+}
+
 type RakutenItem = {
   itemName: string;
   itemCode: string;

@@ -53,9 +53,13 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
           </nav>
         </header>
         <main class="stack" style={`padding:${props.pad ?? "24px 20px 32px"};gap:28px`}>
-          {props.flash && <p class="notice">{props.flash}</p>}
           {props.children}
         </main>
+        {props.flash && (
+          <div class="toast" role="status">
+            {props.flash}
+          </div>
+        )}
       </div>
     </Layout>
   );
@@ -122,8 +126,8 @@ export function HomePage(props: {
         <a class="list-row" href="/admin/website#affiliate" style="border-top:1px solid var(--line)">
           <Thumb />
           <div class="stack" style="gap:4px;min-width:0">
-            <div class="title">Add your Amazon tracking ID</div>
-            <div class="t13 sub">Needed before product links can be added (Rakuten ID also works)</div>
+            <div class="title">Add your affiliate ID</div>
+            <div class="t13 sub">Amazon or Rakuten. Needed before product links can be added</div>
           </div>
         </a>
       )}
@@ -392,14 +396,64 @@ export function EarningsPage(props: { me: Me }) {
 
 // ---------- 7. Website ----------
 
+/** アフィリエイトIDの入力欄（Amazon・楽天で同じ形）。ラベル、保存済みの印、入力欄、エラー、見つけ方 */
+function AffiliateField(props: {
+  id: string;
+  name: string;
+  label: string;
+  value: string;
+  added: boolean;
+  placeholder: string;
+  error?: string;
+  hint: string;
+  link: { href: string; label: string };
+}) {
+  const hintId = `${props.id}-hint`;
+  const errId = `${props.id}-err`;
+  return (
+    <div class="field">
+      <div class="row" style="justify-content:space-between;gap:8px">
+        <label for={props.id}>{props.label}</label>
+        {props.added && !props.error && <span class="t12 ok">✓ Added</span>}
+      </div>
+      <input
+        class={`input${props.error ? " bad" : ""}`}
+        id={props.id}
+        name={props.name}
+        type="text"
+        value={props.value}
+        placeholder={props.placeholder}
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck={false}
+        aria-invalid={props.error ? "true" : undefined}
+        aria-describedby={props.error ? `${errId} ${hintId}` : hintId}
+      />
+      {props.error && (
+        <p class="t12 err-text" id={errId}>
+          {props.error}
+        </p>
+      )}
+      <p class="t12 sub" id={hintId} style="line-height:1.5">
+        {props.hint}{" "}
+        <a href={props.link.href} target="_blank" rel="noopener noreferrer" style="color:var(--ink);font-weight:500">
+          {props.link.label}
+        </a>
+      </p>
+    </div>
+  );
+}
+
 export function WebsitePage(props: {
   me: Me & { bio: string | null; theme: string };
   siteUrl: string;
   counts: { live: number; picks: number };
-  rakutenAffiliateId: string;
-  amazonTrackingId: string;
+  /** 入力欄に出す値（入力エラーのときは打った内容） */
+  affiliate: { amazon: string; rakuten: string };
+  /** 保存済みの値（「Added」の表示に使う） */
+  saved: { amazon: string; rakuten: string };
   flash?: string;
-  error?: string;
+  errors?: { amazon?: string; rakuten?: string };
 }) {
   const themes = [
     { id: "light", label: "Light", swatch: "#FFFFFF", ink: "#111111" },
@@ -464,22 +518,33 @@ export function WebsitePage(props: {
             ))}
           </div>
         </div>
-        <div class="stack" style="gap:12px" id="affiliate">
-          <h2 class="h2">Affiliate</h2>
-          {props.error && <p class="notice err">{props.error}</p>}
-          <div class="field">
-            <label for="amazon-id">Amazon tracking ID</label>
-            <input class="input" id="amazon-id" name="amazonTrackingId" type="text" value={props.amazonTrackingId} placeholder="e.g. yourname-22" />
+        <div class="stack" style="gap:16px" id="affiliate">
+          <div class="stack" style="gap:4px">
+            <h2 class="h2">Affiliate IDs</h2>
+            <p class="t13 sub" style="line-height:1.5">Links on your page use your own IDs, so commission goes to you. Add one or both.</p>
           </div>
-          <p class="t12 sub" style="line-height:1.5">
-            Use your own Amazon Associates Japan ID. Posts get a link to Amazon search results for the product. Add your website URL ({shortUrl}) to your
-            Associates account first.
-          </p>
-          <div class="field">
-            <label for="rakuten-id">Rakuten affiliate ID</label>
-            <input class="input" id="rakuten-id" name="rakutenAffiliateId" type="text" value={props.rakutenAffiliateId} placeholder="e.g. 1a2b3c4d.5e6f7a8b.1a2b3c4e.5e6f7a8c" />
-          </div>
-          <p class="t12 sub" style="line-height:1.5">Product links are created with your own ID, so commission goes to your Rakuten account.</p>
+          <AffiliateField
+            id="amazon-id"
+            name="amazonTrackingId"
+            label="Amazon tracking ID"
+            value={props.affiliate.amazon}
+            added={!!props.saved.amazon && props.saved.amazon === props.affiliate.amazon}
+            placeholder="yourname-22"
+            error={props.errors?.amazon}
+            hint={`Find it at the top right of Amazon Associates. Also add ${shortUrl} to your Associates website list.`}
+            link={{ href: "https://affiliate.amazon.co.jp/", label: "Open Amazon Associates" }}
+          />
+          <AffiliateField
+            id="rakuten-id"
+            name="rakutenAffiliateId"
+            label="Rakuten affiliate ID"
+            value={props.affiliate.rakuten}
+            added={!!props.saved.rakuten && props.saved.rakuten === props.affiliate.rakuten}
+            placeholder="0ea62065.34400275.0ea62066.204f04c0"
+            error={props.errors?.rakuten}
+            hint="Find it under Affiliate ID on Rakuten Web Service."
+            link={{ href: "https://webservice.rakuten.co.jp/", label: "Open Rakuten Web Service" }}
+          />
         </div>
         <button class="btn primary lg">Save</button>
       </form>

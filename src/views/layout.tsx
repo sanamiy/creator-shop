@@ -50,6 +50,11 @@ h1,h2,p{margin:0}
 textarea.input{padding:12px 14px;line-height:1.5;resize:none}
 .notice{font-size:13px;line-height:1.5;padding:10px 12px;border-radius:10px;background:var(--panel)}
 .notice.err{background:#FDECEC;color:#8A1C1C}
+.input.bad{border-color:#C62828}
+.err-text{color:#C62828;line-height:1.5}
+.ok{color:#1B7F3B;font-weight:500}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--on-ink);font:500 14px Inter,system-ui,sans-serif;animation:toast 2.6s ease forwards;pointer-events:none}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,8px)}8%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,0)}}
 .acct{position:relative}
 .acct>summary{list-style:none;width:44px;height:44px;margin-right:-6px;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .acct>summary::-webkit-details-marker{display:none}
