@@ -3,24 +3,20 @@ import { IconChevronLeft, IconChevronRight, IconPlay, IconTag } from "./icons";
 import { Layout } from "./layout";
 import { LegalLinks } from "./legal";
 
-export type Tab = "home" | "content" | "earnings" | "website";
-const TABS: { id: Tab; label: string; href: string }[] = [
-  { id: "home", label: "Home", href: "/admin" },
-  { id: "content", label: "Content", href: "/admin/content" },
-  { id: "earnings", label: "Earnings", href: "/admin/earnings" },
-  { id: "website", label: "Website", href: "/admin/website" },
-];
-
 export type Me = { handle: string; display_name: string | null; avatar_url: string | null };
 
-/** ダッシュボード共通のヘッダー（ワードマーク＋アバター＋タブ） */
-export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; children: Child; pad?: string }) {
+/** 管理画面共通のヘッダー（ワードマーク＋「Admin」＋アカウントメニュー）。タブはなく、1ページを縦にスクロールする */
+export function Shell(props: { me: Me; title: string; flash?: string; children: Child; pad?: string }) {
   return (
     <Layout title={`${props.title} · Creator Shoten`}>
       <div class="frame">
-        <header class="stack" style="padding:16px 20px 0;gap:6px;border-bottom:1px solid var(--line)">
+        <header class="stack" style="padding:10px 20px;border-bottom:1px solid var(--line)">
           <div class="row" style="justify-content:space-between">
-            <a class="wordmark" href="/admin">Creator Shoten</a>
+            {/* 公開ページではなく管理画面にいることがひと目でわかるように「Admin」を添える */}
+            <a class="row" href="/admin" style="gap:8px;text-decoration:none;color:var(--ink)">
+              <span class="wordmark">Creator Shoten</span>
+              <span class="admin-tag">Admin</span>
+            </a>
             {/* アバターはアカウントメニュー。押しただけでログアウトしない */}
             <details class="acct">
               <summary aria-label="Account menu" title="Account">
@@ -33,24 +29,17 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
               <div class="acct-menu" role="menu">
                 <div class="t13 sub" style="padding:8px 14px 6px">@{props.me.handle}</div>
                 <a role="menuitem" href={`/${props.me.handle}`} target="_blank" rel="noopener">View my page</a>
-                <a role="menuitem" href="/admin/website">Settings</a>
+                {/* Instagramのプロフィールに貼るリンク。コピーしたらトーストで知らせる */}
+                <button role="menuitem" type="button" id="copy-page-link" data-path={`/${props.me.handle}`}>
+                  Copy link
+                </button>
+                <a role="menuitem" href="/admin#settings">Settings</a>
                 <form action="/logout" method="post" style="margin:0" class="hair">
                   <button role="menuitem" type="submit">Log out</button>
                 </form>
               </div>
             </details>
           </div>
-          <nav aria-label="Main" class="row" style="gap:18px;overflow-x:auto">
-            {TABS.map((t) => (
-              <a
-                href={t.href}
-                aria-current={t.id === props.tab ? "page" : undefined}
-                style={`padding:12px 0;font-size:14px;text-decoration:none;white-space:nowrap;border-bottom:2px solid ${t.id === props.tab ? "var(--ink)" : "transparent"};font-weight:${t.id === props.tab ? 600 : 500};color:${t.id === props.tab ? "var(--ink)" : "var(--sub)"}`}
-              >
-                {t.label}
-              </a>
-            ))}
-          </nav>
         </header>
         <main class="stack" style={`padding:${props.pad ?? "24px 20px 32px"};gap:28px`}>
           {props.children}
@@ -61,9 +50,15 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
           </div>
         )}
       </div>
+      <script dangerouslySetInnerHTML={{ __html: COPY_LINK_JS }} />
     </Layout>
   );
 }
+
+/** アカウントメニューの「Copy link」: 自分のページのURLをコピーし、メニューを閉じてトーストを出す */
+const COPY_LINK_JS = `document.getElementById('copy-page-link')?.addEventListener('click',function(e){var b=e.currentTarget;var url=new URL(b.dataset.path,location.origin).href;
+function toast(m){var o=document.querySelector('.toast');if(o)o.remove();var t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=m;(document.querySelector('.frame')||document.body).appendChild(t)}
+navigator.clipboard.writeText(url).then(function(){b.closest('details').open=false;toast('Link copied')},function(){toast("Couldn't copy the link")})});`;
 
 const yen = (n: number | null) => (n == null ? "" : `¥${n.toLocaleString("ja-JP")}`);
 
@@ -87,28 +82,154 @@ function Thumb(props: { src?: string | null; w?: number; h?: number }) {
   );
 }
 
-// ---------- 2. Home ----------
+// ---------- 管理画面（1ページ） ----------
+// タブで画面を分けず、上から「確認待ち → 投稿 → 収益 → 設定」の順に並べる。
+// 長くなる一覧は最初の数件だけ出し、残りは「Show all」で開く。
 
 export type ReviewItem = { id: string; first_sentence: string | null; candidates: number; image_url: string | null };
 
-export function HomePage(props: {
-  me: Me;
+export type ContentPost = {
+  id: string;
+  first_sentence: string | null;
+  media_type: string;
+  status: string;
+  image_url: string | null;
+  permalink: string | null;
+};
+const BADGE: Record<string, string> = { published: "Live", needs_review: "Review", hidden: "Hidden", error: "Error", pending: "New" };
+
+/** 確認待ちは最初の3件、投稿は最初の9枚（3列×3段）だけ出す */
+const REVIEW_SHOWN = 3;
+const POSTS_SHOWN = 9;
+
+export type AdminProps = {
+  me: Me & { bio: string | null; theme: string };
+  siteUrl: string;
   flash?: string;
   counts: { posts: number; live: number; picks: number };
   review: ReviewItem[];
+  posts: ContentPost[];
   lastSyncedAt: string | null;
   syncError: string | null;
-  hasAffiliateId: boolean;
+  /** 入力欄に出す値（入力エラーのときは打った内容） */
+  affiliate: { amazon: string; rakuten: string };
+  /** 保存済みの値（「Added」の表示やIDの登録済みかの判断に使う） */
+  saved: { amazon: string; rakuten: string };
+  errors?: { amazon?: string; rakuten?: string };
   /** 取り込み直後や確認待ちがあるとき。通知がまだオフなら、オンにするかを一度だけ尋ねる */
   askPush?: boolean;
-}) {
+};
+
+export function AdminPage(props: AdminProps) {
+  const hasAffiliateId = !!(props.saved.rakuten || props.saved.amazon);
   return (
-    <Shell tab="home" me={props.me} title="Home" flash={props.flash}>
-      <div class="stack" style="gap:6px">
-        <div class="t13 sub">Earnings this month</div>
-        <h1 class="big">—</h1>
-        <div class="t13 sub">Earnings reports are coming soon</div>
+    <Shell me={props.me} title="Admin" flash={props.flash}>
+      {props.syncError && <p class="notice err">Sync error: {props.syncError}</p>}
+      {!hasAffiliateId && (
+        <a class="list-row" href="#affiliate" style="border-top:1px solid var(--line)">
+          <Thumb />
+          <div class="stack" style="gap:4px;min-width:0">
+            <div class="title">Add your affiliate ID</div>
+            <div class="t13 sub">Amazon or Rakuten. Needed before product links can be added</div>
+          </div>
+        </a>
+      )}
+      <ReviewSection review={props.review} lastSyncedAt={props.lastSyncedAt} />
+      <PostsSection posts={props.posts} counts={props.counts} lastSyncedAt={props.lastSyncedAt} />
+      <EarningsSection />
+      <SettingsSection {...props} />
+      {props.askPush && <PushPrompt />}
+      {/* 通知の処理は設定のスイッチとシートで共通。二重に動かないよう1回だけ読み込む */}
+      <script dangerouslySetInnerHTML={{ __html: PUSH_JS }} />
+    </Shell>
+  );
+}
+
+/** 大きな区切りの見出し */
+function SectionHead(props: { id: string; title: string; aside?: Child }) {
+  return (
+    <div class="between">
+      <h2 class="h1" id={`${props.id}-title`}>
+        {props.title}
+      </h2>
+      {props.aside}
+    </div>
+  );
+}
+
+function ReviewRow(props: { r: ReviewItem }) {
+  const r = props.r;
+  return (
+    <a class="list-row" href={`/admin/posts/${r.id}`}>
+      <Thumb src={r.image_url} />
+      <div class="stack" style="gap:4px;min-width:0">
+        <div class="title">{r.first_sentence || "(no caption)"}</div>
+        <div class="t13 sub">{r.candidates > 0 ? `New post · ${r.candidates} products to confirm` : "New post · no product found"}</div>
       </div>
+    </a>
+  );
+}
+
+function ReviewSection(props: { review: ReviewItem[]; lastSyncedAt: string | null }) {
+  const first = props.review.slice(0, REVIEW_SHOWN);
+  const rest = props.review.slice(REVIEW_SHOWN);
+  return (
+    <section class="stack" id="review" aria-labelledby="review-title" style="gap:4px">
+      <SectionHead id="review" title="To review" aside={props.review.length > 0 && <span class="t13 sub">{props.review.length}</span>} />
+      {props.review.length === 0 && (
+        <p class="t14 sub" style="padding:14px 0">
+          Nothing to review. New posts are checked when you open this page ({ago(props.lastSyncedAt).replace("synced", "last check")}).
+        </p>
+      )}
+      {first.map((r) => (
+        <ReviewRow r={r} />
+      ))}
+      {rest.length > 0 && (
+        <details class="more">
+          <summary class="t13">Show {rest.length} more</summary>
+          {rest.map((r) => (
+            <ReviewRow r={r} />
+          ))}
+        </details>
+      )}
+      <form action="/admin/sync" method="post" style="margin:16px 0 0">
+        <button class="btn sm">Import posts</button>
+      </form>
+    </section>
+  );
+}
+
+function PostTile(props: { p: ContentPost }) {
+  const p = props.p;
+  return (
+    <a href={`/admin/posts/${p.id}`} style="aspect-ratio:4/5;position:relative;display:block;background:var(--panel);text-decoration:none;color:var(--ink);overflow:hidden">
+      {p.image_url ? (
+        <img src={p.image_url} alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block" />
+      ) : (
+        <div style="padding:10px;font-size:12px;line-height:1.4;font-weight:500;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden">
+          {p.first_sentence || "(no caption)"}
+        </div>
+      )}
+      {p.media_type === "VIDEO" && (
+        <span style="position:absolute;top:8px;right:8px;color:#FFFFFF;filter:drop-shadow(0 0 1px rgba(0,0,0,.4))">
+          <IconPlay />
+        </span>
+      )}
+      <span style="position:absolute;left:6px;bottom:6px;font-size:11px;font-weight:600;padding:3px 7px;border-radius:6px;background:#FFFFFF;color:#111111">
+        {BADGE[p.status] ?? p.status}
+      </span>
+    </a>
+  );
+}
+
+const GRID = "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;margin:0 -20px";
+
+function PostsSection(props: { posts: ContentPost[]; counts: { posts: number; live: number; picks: number }; lastSyncedAt: string | null }) {
+  const first = props.posts.slice(0, POSTS_SHOWN);
+  const rest = props.posts.slice(POSTS_SHOWN);
+  return (
+    <section class="stack" id="posts" aria-labelledby="posts-title" style="gap:12px">
+      <SectionHead id="posts" title="Posts" aside={<span class="t13 sub">{ago(props.lastSyncedAt).replace("synced", "last import")}</span>} />
       <div class="stats">
         <div>
           <div class="v">{props.counts.posts.toLocaleString()}</div>
@@ -123,131 +244,44 @@ export function HomePage(props: {
           <div class="l">Picks</div>
         </div>
       </div>
-      {props.syncError && <p class="notice err">Sync error: {props.syncError}</p>}
-      {!props.hasAffiliateId && (
-        <a class="list-row" href="/admin/website#affiliate" style="border-top:1px solid var(--line)">
-          <Thumb />
-          <div class="stack" style="gap:4px;min-width:0">
-            <div class="title">Add your affiliate ID</div>
-            <div class="t13 sub">Amazon or Rakuten. Needed before product links can be added</div>
-          </div>
-        </a>
-      )}
-      <div class="stack" style="gap:4px">
-        <div class="between">
-          <h2 class="h2">To review</h2>
-          <a class="t13 sub" href="/admin/content?status=review">See all</a>
-        </div>
-        {props.review.length === 0 && <p class="t14 sub" style="padding:14px 0">Nothing to review. New posts are checked when you open this page ({ago(props.lastSyncedAt).replace("synced", "last check")}).</p>}
-        {props.review.slice(0, 5).map((r) => (
-          <a class="list-row" href={`/admin/posts/${r.id}`}>
-            <Thumb src={r.image_url} />
-            <div class="stack" style="gap:4px;min-width:0">
-              <div class="title">{r.first_sentence || "(no caption)"}</div>
-              <div class="t13 sub">
-                {r.candidates > 0 ? `New post · ${r.candidates} products to confirm` : "New post · no product found"}
-              </div>
-            </div>
-          </a>
-        ))}
-        <form action="/admin/sync" method="post" style="margin:16px 0 0">
-          <button class="btn sm">Import posts</button>
-        </form>
-      </div>
-      {props.askPush && <PushPrompt />}
-    </Shell>
-  );
-}
-
-// ---------- 3. Content ----------
-
-export type ContentPost = {
-  id: string;
-  first_sentence: string | null;
-  media_type: string;
-  status: string;
-  image_url: string | null;
-  permalink: string | null;
-};
-const BADGE: Record<string, string> = { published: "Live", needs_review: "Review", hidden: "Hidden", error: "Error", pending: "New" };
-
-export function ContentPage(props: {
-  me: Me;
-  igUsername: string | null;
-  posts: ContentPost[];
-  total: number;
-  live: number;
-  lastSyncedAt: string | null;
-  platform: string;
-  status: string;
-}) {
-  const chip = (id: string, label: string) => (
-    <a class={`chip${props.platform === id ? " on" : ""}`} href={`/admin/content?platform=${id}`} role="tab" aria-selected={props.platform === id}>
-      {label}
-    </a>
-  );
-  const showIg = props.platform === "all" || props.platform === "instagram";
-  return (
-    <Shell tab="content" me={props.me} title="Content" pad="20px 0 32px">
-      <div class="stack" style="padding:0 20px;gap:4px">
-        <h1 class="h1">Your posts</h1>
-        <div class="t13 sub">
-          {props.total} imported · {props.live} live · {ago(props.lastSyncedAt).replace("synced", "last import")}
-        </div>
-      </div>
-      <div class="stack hair" style="margin:0 20px">
-        <div class="kv">
-          <div style="font-weight:500">Instagram</div>
-          <div class="sub">{props.igUsername ? `${props.total} posts` : "Not connected"}</div>
-        </div>
-        <div class="kv">
-          <div style="font-weight:500">TikTok</div>
-          <span class="soon-tag">Soon</span>
-        </div>
-        <div class="kv">
-          <div style="font-weight:500">YouTube</div>
-          <span class="soon-tag">Soon</span>
-        </div>
-      </div>
-      <div class="chips" role="tablist" aria-label="Filter by platform" style="padding:0 20px">
-        {chip("all", "All")}
-        {chip("instagram", "Instagram")}
-        {chip("tiktok", "TikTok")}
-        {chip("youtube", "YouTube")}
-      </div>
-      {showIg && props.posts.length > 0 ? (
-        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px">
-          {props.posts.map((p) => (
-            <a href={`/admin/posts/${p.id}`} style="aspect-ratio:4/5;position:relative;display:block;background:var(--panel);text-decoration:none;color:var(--ink);overflow:hidden">
-              {p.image_url ? (
-                <img src={p.image_url} alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block" />
-              ) : (
-                <div style="padding:10px;font-size:12px;line-height:1.4;font-weight:500;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden">
-                  {p.first_sentence || "(no caption)"}
-                </div>
-              )}
-              {p.media_type === "VIDEO" && (
-                <span style="position:absolute;top:8px;right:8px;color:#FFFFFF;filter:drop-shadow(0 0 1px rgba(0,0,0,.4))">
-                  <IconPlay />
-                </span>
-              )}
-              <span style="position:absolute;left:6px;bottom:6px;font-size:11px;font-weight:600;padding:3px 7px;border-radius:6px;background:#FFFFFF;color:#111111">
-                {BADGE[p.status] ?? p.status}
-              </span>
-            </a>
+      {first.length > 0 ? (
+        <div style={GRID}>
+          {first.map((p) => (
+            <PostTile p={p} />
           ))}
         </div>
       ) : (
-        <p class="t14 sub" style="padding:0 20px">
-          {showIg ? "No posts yet. Press Import posts on Home to fetch your latest posts." : "This platform is coming soon."}
-        </p>
+        <p class="t14 sub">No posts yet. Press Import posts to fetch your latest posts.</p>
       )}
-      <p class="t12 sub" style="padding:0 20px;line-height:1.5">
-        Photos and videos stay on Instagram. Tiles show the matched product image, or the first line of the caption.
-      </p>
-    </Shell>
+      {rest.length > 0 && (
+        <details class="more">
+          <summary class="t13">Show all {props.posts.length}</summary>
+          <div style={`${GRID};margin-top:2px`}>
+            {rest.map((p) => (
+              <PostTile p={p} />
+            ))}
+          </div>
+        </details>
+      )}
+    </section>
   );
 }
+
+/** 収益（レポートは準備中なので、楽天アフィリエイトの管理画面へ案内するだけ） */
+function EarningsSection() {
+  return (
+    <section class="stack" id="earnings" aria-labelledby="earnings-title" style="gap:8px">
+      <SectionHead id="earnings" title="Earnings" />
+      <p class="t14 sub" style="line-height:1.5">
+        Reports are coming soon. Until then, check clicks and commission on Rakuten Affiliate.
+      </p>
+      <a class="t14" href="https://affiliate.rakuten.co.jp/" target="_blank" rel="noopener noreferrer" style="font-weight:600;align-self:flex-start">
+        Open Rakuten Affiliate
+      </a>
+    </section>
+  );
+}
+
 
 // ---------- 投稿の確認 ----------
 
@@ -366,37 +400,7 @@ function AmazonSearchLink(props: { postId: string; link?: ReviewCandidate }) {
   );
 }
 
-// ---------- 6. Earnings（見た目のみ） ----------
-
-export function EarningsPage(props: { me: Me }) {
-  return (
-    <Shell tab="earnings" me={props.me} title="Earnings">
-      <div class="chips">
-        <span class="chip">Week</span>
-        <span class="chip on">Month</span>
-        <span class="chip">Year</span>
-      </div>
-      <div class="stack" style="gap:6px">
-        <div class="t13 sub">Commission · {new Date().toLocaleDateString("en-US", { month: "long", timeZone: "Asia/Tokyo" })}</div>
-        <h1 class="big">—</h1>
-      </div>
-      <div style="display:flex;align-items:flex-end;gap:6px;height:96px" aria-hidden="true">
-        {Array.from({ length: 14 }, (_, i) => (
-          <div style={`flex:1;height:${12 + ((i * 37) % 50)}%;border-radius:3px;background:var(--line)`} />
-        ))}
-      </div>
-      <div class="panel stack" style="gap:6px">
-        <div class="h2">Earnings reports are coming soon</div>
-        <p class="t14 sub" style="line-height:1.5">Until then, check clicks and commission in your Rakuten Affiliate dashboard.</p>
-        <a class="t14" href="https://affiliate.rakuten.co.jp/" target="_blank" rel="noopener noreferrer" style="font-weight:600">
-          Open Rakuten Affiliate
-        </a>
-      </div>
-    </Shell>
-  );
-}
-
-// ---------- 7. Website ----------
+// ---------- Settings ----------
 
 /** アフィリエイトIDの入力欄（Amazon・楽天で同じ形）。ラベル、保存済みの印、入力欄、エラー、見つけ方 */
 function AffiliateField(props: {
@@ -446,17 +450,7 @@ function AffiliateField(props: {
   );
 }
 
-export function WebsitePage(props: {
-  me: Me & { bio: string | null; theme: string };
-  siteUrl: string;
-  counts: { live: number; picks: number };
-  /** 入力欄に出す値（入力エラーのときは打った内容） */
-  affiliate: { amazon: string; rakuten: string };
-  /** 保存済みの値（「Added」の表示に使う） */
-  saved: { amazon: string; rakuten: string };
-  flash?: string;
-  errors?: { amazon?: string; rakuten?: string };
-}) {
+function SettingsSection(props: AdminProps) {
   const themes = [
     { id: "light", label: "Light", swatch: "#FFFFFF", ink: "#111111" },
     { id: "dark", label: "Dark", swatch: "#111111", ink: "#F5F5F5" },
@@ -464,34 +458,11 @@ export function WebsitePage(props: {
   ];
   const shortUrl = props.siteUrl.replace(/^https?:\/\//, "");
   return (
-    <Shell tab="website" me={props.me} title="Website" flash={props.flash} pad="20px 20px 32px">
-      <div class="stack" style="gap:12px">
-        <h1 class="h1">Your website</h1>
-        <a class="card row" href={props.siteUrl} target="_blank" rel="noopener" style="gap:14px;text-decoration:none">
-          <div style="width:64px;height:88px;flex-shrink:0;border-radius:6px;background:var(--panel);overflow:hidden">
-            {props.me.avatar_url && <img src={props.me.avatar_url} alt="" style="width:100%;height:100%;object-fit:cover" />}
-          </div>
-          <div class="stack" style="flex-grow:1;gap:4px;min-width:0">
-            <div class="t15" style="font-weight:600;overflow-wrap:anywhere">{shortUrl}</div>
-            <div class="t13 sub">
-              Live · {props.counts.live} posts · {props.counts.picks} picks
-            </div>
-          </div>
-          <IconChevronRight />
-        </a>
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
-          <button class="btn" type="button" data-copy={props.siteUrl} id="copy-link">
-            Copy link
-          </button>
-          <a class="btn primary" href="https://www.instagram.com/accounts/edit/" target="_blank" rel="noopener noreferrer">
-            Add to bio
-          </a>
-        </div>
-      </div>
-
+    <section class="stack" id="settings" aria-labelledby="settings-title" style="gap:28px">
+      <SectionHead id="settings" title="Settings" />
       <form action="/admin/website" method="post" class="stack" style="gap:28px;margin:0">
         <div class="stack" style="gap:12px">
-          <h2 class="h2">Profile</h2>
+          <h3 class="h2">Profile</h3>
           <div class="field">
             <label for="site-name">Name</label>
             <input class="input" id="site-name" name="displayName" type="text" value={props.me.display_name ?? ""} />
@@ -504,7 +475,7 @@ export function WebsitePage(props: {
           </div>
         </div>
         <div class="stack" style="gap:12px">
-          <h2 class="h2">Theme</h2>
+          <h3 class="h2">Theme</h3>
           <div role="radiogroup" aria-label="Theme" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
             {themes.map((t) => (
               <label
@@ -522,7 +493,7 @@ export function WebsitePage(props: {
         </div>
         <div class="stack" style="gap:16px" id="affiliate">
           <div class="stack" style="gap:4px">
-            <h2 class="h2">Affiliate IDs</h2>
+            <h3 class="h2">Affiliate IDs</h3>
             <p class="t13 sub" style="line-height:1.5">Links on your page use your own IDs, so commission goes to you. Add one or both.</p>
           </div>
           <AffiliateField
@@ -553,7 +524,7 @@ export function WebsitePage(props: {
 
       <PushSetting />
       <div class="stack">
-        <h2 class="h2" style="margin-bottom:6px">Languages</h2>
+        <h3 class="h2" style="margin-bottom:6px">Languages</h3>
         <div class="kv hair">
           <div>Japanese</div>
           <div class="sub">Default</div>
@@ -568,7 +539,7 @@ export function WebsitePage(props: {
         </div>
       </div>
       <div class="stack" style="gap:8px">
-        <h2 class="h2">Account</h2>
+        <h3 class="h2">Account</h3>
         <a class="kv hair" href="/admin/account" style="text-decoration:none;color:var(--ink)">
           <div>連携解除とデータ削除 / Disconnect and delete data</div>
           <IconChevronRight />
@@ -577,13 +548,13 @@ export function WebsitePage(props: {
       </div>
       <script
         dangerouslySetInnerHTML={{
-          __html: `document.getElementById('copy-link')?.addEventListener('click',function(e){var b=e.currentTarget;navigator.clipboard.writeText(b.dataset.copy).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy link'},1500)})});
-document.querySelectorAll('input[name=theme]').forEach(function(r){r.addEventListener('change',function(){document.querySelectorAll('input[name=theme]').forEach(function(x){x.parentElement.style.border=x.checked?'1.5px solid var(--ink)':'1px solid var(--line)'})})});`,
+          __html: `document.querySelectorAll('input[name=theme]').forEach(function(r){r.addEventListener('change',function(){document.querySelectorAll('input[name=theme]').forEach(function(x){x.parentElement.style.border=x.checked?'1.5px solid var(--ink)':'1px solid var(--line)'})})});`,
         }}
       />
-    </Shell>
+    </section>
   );
 }
+
 
 
 // ---------- ブラウザ通知 ----------
@@ -675,11 +646,11 @@ if(ask){
 }
 })();`;
 
-/** 設定（Website）の通知スイッチ。今の状態はブラウザ側で調べて反映する */
+/** 設定の通知スイッチ。今の状態はブラウザ側で調べて反映する */
 function PushSetting() {
   return (
     <div class="stack" style="gap:8px" id="notifications">
-      <h2 class="h2">Notifications</h2>
+      <h3 class="h2">Notifications</h3>
       <div class="kv hair" style="gap:16px;min-height:64px">
         <label class="stack" for="push-switch" style="gap:2px;cursor:pointer">
           <span style="font-weight:500">New post alerts</span>
@@ -691,12 +662,11 @@ function PushSetting() {
       <button class="link-btn t13" type="button" id="push-test" hidden style="align-self:flex-start;min-height:32px">
         Send a test
       </button>
-      <script dangerouslySetInnerHTML={{ __html: PUSH_JS }} />
     </div>
   );
 }
 
-/** Homeで一度だけ出す「通知をオンにする？」のシート。押したときだけブラウザの許可を求める */
+/** 管理画面で一度だけ出す「通知をオンにする？」のシート。押したときだけブラウザの許可を求める */
 function PushPrompt() {
   return (
     <div class="sheet" id="push-ask" role="dialog" aria-labelledby="push-ask-title" hidden>
@@ -714,7 +684,6 @@ function PushPrompt() {
           Not now
         </button>
       </div>
-      <script dangerouslySetInnerHTML={{ __html: PUSH_JS }} />
     </div>
   );
 }

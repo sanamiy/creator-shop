@@ -3,7 +3,7 @@ import { Shell, type Me } from "./dashboard";
 /** 連携解除とデータ削除の確認画面。チェックを入れないと削除ボタンが押せない（ブラウザのダイアログは使わない） */
 export function DeleteAccountPage(props: { me: Me }) {
   return (
-    <Shell tab="website" me={props.me} title="Delete data">
+    <Shell me={props.me} title="Delete data">
       <div class="stack" style="gap:12px">
         <h1 class="h1">連携解除とデータ削除</h1>
         <p class="t14" style="line-height:1.6;color:var(--body)">
@@ -28,7 +28,7 @@ export function DeleteAccountPage(props: { me: Me }) {
         <button class="btn primary lg" style="background:#8A1C1C;border-color:#8A1C1C;color:#fff">
           連携を解除してデータを削除
         </button>
-        <a class="btn lg" href="/admin/website">キャンセル</a>
+        <a class="btn lg" href="/admin#settings">キャンセル</a>
       </form>
     </Shell>
   );

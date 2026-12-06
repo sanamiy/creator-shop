@@ -178,12 +178,12 @@ describe("アフィリエイトID（Amazon・楽天）", () => {
 
   it("保存済みのまま変えていないIDは、ほかの欄の保存を止めない", async () => {
     const res = await save({ displayName: "B", rakutenAffiliateId: "own-inf1" });
-    expect(res.headers.get("location")).toBe("/admin/website?saved=1");
+    expect(res.headers.get("location")).toBe("/admin?saved=1#settings");
   });
 
   it("本人のIDだけを保存し、保存済みの印を出す", async () => {
     const res = await save({ amazonTrackingId: " mytag-22 ", rakutenAffiliateId: "0ea62065.34400275.0ea62066.204f04c0" });
-    expect(res.headers.get("location")).toBe("/admin/website?saved=1");
+    expect(res.headers.get("location")).toBe("/admin?saved=1#settings");
     expect(t.raw.prepare("SELECT provider, owner_type, influencer_id, credentials FROM affiliate_accounts WHERE influencer_id = 'inf1' ORDER BY provider").all()).toEqual([
       { provider: "amazon", owner_type: "influencer", influencer_id: "inf1", credentials: JSON.stringify({ trackingId: "mytag-22" }) },
       {
@@ -193,7 +193,7 @@ describe("アフィリエイトID（Amazon・楽天）", () => {
         credentials: JSON.stringify({ affiliateId: "0ea62065.34400275.0ea62066.204f04c0" }),
       },
     ]);
-    const html = await (await t.req("/admin/website?saved=1", { as: "inf1" })).text();
+    const html = await (await t.req("/admin?saved=1", { as: "inf1" })).text();
     expect(html.match(/✓ Added/g)?.length).toBe(2);
     expect(html).toContain('class="toast"');
   });
@@ -231,10 +231,51 @@ describe("通知をオンにする案内", () => {
   });
 
   it("設定に通知のスイッチがあり、許可ダイアログはボタンを押したときだけ求める", async () => {
-    const html = await (await t.req("/admin/website", { as: "inf1" })).text();
+    // 確認待ちがあるので、同じページに「通知をオンにする？」のシートも出る。処理は1回だけ読み込む
+    const html = await (await t.req("/admin", { as: "inf1" })).text();
     expect(html).toContain('role="switch"');
+    expect(html).toContain('id="push-ask"');
     // requestPermission は enable() の中だけ（ページを開いた時点では呼ばない）
     expect(html.match(/requestPermission/g)).toHaveLength(1);
     expect(html).toMatch(/async function enable\(\)\{\s*var p=await Notification\.requestPermission\(\)/);
+  });
+
+  it("ページのリンクはアイコンのメニューから開く・コピーする（リンクのブロックは出さない）", async () => {
+    const html = await (await t.req("/admin", { as: "inf1" })).text();
+    expect(html).toContain('href="/inf1_handle"');
+    expect(html).toContain('id="copy-page-link" data-path="/inf1_handle"');
+    expect(html).not.toContain("Your website");
+    expect(html).not.toContain("Add to bio");
+  });
+});
+
+describe("管理画面は1ページ", () => {
+  it("タブはなく、確認待ち・投稿・収益・設定が上から順に並び、ヘッダーに Admin と出る", async () => {
+    const html = await (await t.req("/admin", { as: "inf1" })).text();
+    expect(html).not.toContain('aria-label="Main"');
+    expect(html).toContain('class="admin-tag">Admin<');
+    const at = (id: string) => html.indexOf(`id="${id}"`);
+    expect(at("review")).toBeGreaterThan(0);
+    expect(at("review")).toBeLessThan(at("posts"));
+    expect(at("posts")).toBeLessThan(at("earnings"));
+    expect(at("earnings")).toBeLessThan(at("settings"));
+    expect(html).toContain('action="/admin/website"');
+  });
+
+  it("確認待ちは最初の3件だけ出し、残りは「Show N more」の中に入れる", async () => {
+    for (let i = 0; i < 5; i++) seedPost(t.raw, `r${i}`, "inf1", "needs_review");
+    const html = await (await t.req("/admin", { as: "inf1" })).text();
+    expect(html).toContain("Show 3 more");
+  });
+
+  it("以前のタブのURLは、1ページの該当する場所へ移る", async () => {
+    for (const [from, to] of [
+      ["/admin/content", "/admin#posts"],
+      ["/admin/earnings", "/admin#earnings"],
+      ["/admin/website", "/admin#settings"],
+    ]) {
+      const res = await t.req(from, { as: "inf1" });
+      expect(res.headers.get("location")).toBe(to);
+    }
   });
 });
