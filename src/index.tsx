@@ -4,6 +4,7 @@ import { deleteByMetaUserId, deleteInfluencer, parseSignedRequest, recordDeletio
 import { authorizeUrl, exchangeCode, getFacebookUserId, getProfile } from "./lib/instagram";
 import { clearSession, getSession, seal, setSession, unseal } from "./lib/session";
 import { amazonSearchUrl, isValidAmazonTag } from "./lib/affiliate/amazon";
+import { isValidRakutenAffiliateId } from "./lib/affiliate/rakuten";
 import { amazonTagFor, checkForNewPosts, notifyNewPosts, refreshAmazonLinks, refreshExpiringTokens, syncInfluencer } from "./lib/sync";
 import { getVapid, notifyInfluencer } from "./lib/webpush";
 import {
@@ -347,16 +348,14 @@ app.get("/admin/website", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
   const [n, aff] = await Promise.all([counts(c, me.id), ownAffiliateIds(c, me.id)]);
-  const error = c.req.query("error");
   return c.html(
     <WebsitePage
       me={me}
       siteUrl={`${c.env.APP_URL}/${me.handle}`}
       counts={n}
-      rakutenAffiliateId={aff.rakuten}
-      amazonTrackingId={c.req.query("amazon") ?? aff.amazon}
-      flash={c.req.query("saved") ? "Saved." : undefined}
-      error={error === "amazon" ? "Amazon tracking ID should look like yourname-22 (the ID from Amazon Associates Japan)." : undefined}
+      affiliate={{ amazon: aff.amazon, rakuten: aff.rakuten }}
+      saved={aff}
+      flash={c.req.query("saved") ? "Saved" : undefined}
     />,
   );
 });
@@ -367,10 +366,34 @@ app.post("/admin/website", async (c) => {
   const form = await c.req.formData();
   const text = (k: string, max: number) => String(form.get(k) ?? "").trim().slice(0, max);
   const theme = ["light", "dark", "paper"].includes(text("theme", 10)) ? text("theme", 10) : "light";
-  const affiliateId = text("rakutenAffiliateId", 100);
-  const amazonTag = text("amazonTrackingId", 80);
-  if (amazonTag && !isValidAmazonTag(amazonTag)) {
-    return c.redirect(`/admin/website?error=amazon&amazon=${encodeURIComponent(amazonTag)}#affiliate`, 303);
+  const affiliateId = text("rakutenAffiliateId", 100).replace(/\s+/g, "");
+  const amazonTag = text("amazonTrackingId", 80).replace(/\s+/g, "");
+  // 保存済みのまま変えていないIDは確かめ直さない（ほかの欄だけ直したいときに止めない）
+  const current = await ownAffiliateIds(c, s.influencerId);
+  const errors = {
+    amazon: amazonTag && amazonTag !== current.amazon && !isValidAmazonTag(amazonTag) ? "This doesn't look like a tracking ID. It ends with -22, like yourname-22." : undefined,
+    rakuten:
+      affiliateId && affiliateId !== current.rakuten && !isValidRakutenAffiliateId(affiliateId)
+        ? "This doesn't look like an affiliate ID. It's four groups of 8 letters and numbers, separated by dots."
+        : undefined,
+  };
+  if (errors.amazon || errors.rakuten) {
+    // 何も保存せず、入力した内容をそのまま残して画面を出し直す
+    const me = await loadMe(c);
+    if (!me) return toConnect(c);
+    const n = await counts(c, me.id);
+    const theme = ["light", "dark", "paper"].includes(text("theme", 10)) ? text("theme", 10) : me.theme;
+    return c.html(
+      <WebsitePage
+        me={{ ...me, display_name: text("displayName", 80) || null, bio: text("bio", 300) || null, theme }}
+        siteUrl={`${c.env.APP_URL}/${me.handle}`}
+        counts={n}
+        affiliate={{ amazon: amazonTag, rakuten: affiliateId }}
+        saved={current}
+        errors={errors}
+      />,
+      400,
+    );
   }
   const db = c.env.DB;
   const before = await amazonTagFor(c.env, s.influencerId);

@@ -158,17 +158,50 @@ describe("公開ページ", () => {
   });
 });
 
-describe("AmazonのトラッキングID", () => {
-  it("本人のIDだけを保存し、形が違うIDは保存しない", async () => {
-    const save = (amazonTrackingId: string) => t.req("/admin/website", { ...t.form({ displayName: "A", amazonTrackingId }), as: "inf1" });
-    const res = await save("not an id");
-    expect(res.headers.get("location")).toContain("error=amazon");
-    expect(t.raw.prepare("SELECT COUNT(*) AS n FROM affiliate_accounts WHERE provider='amazon'").get()).toEqual({ n: 0 });
+describe("アフィリエイトID（Amazon・楽天）", () => {
+  const save = (data: Record<string, string>) => t.req("/admin/website", { ...t.form({ displayName: "A", ...data }), as: "inf1" });
+  const count = () => t.raw.prepare("SELECT COUNT(*) AS n FROM affiliate_accounts WHERE provider='amazon'").get();
 
-    await save("mytag-22");
-    expect(t.raw.prepare("SELECT owner_type, influencer_id, credentials FROM affiliate_accounts WHERE provider='amazon'").all()).toEqual([
-      { owner_type: "influencer", influencer_id: "inf1", credentials: JSON.stringify({ trackingId: "mytag-22" }) },
+  it("形が違うIDは保存せず、入力した内容を残して欄ごとにエラーを出す", async () => {
+    const res = await save({ displayName: "新しい名前", amazonTrackingId: "not-an-id", rakutenAffiliateId: "abc" });
+    expect(res.status).toBe(400);
+    const html = await res.text();
+    expect(html).toContain('value="not-an-id"');
+    expect(html).toContain('value="abc"');
+    expect(html).toContain('value="新しい名前"');
+    expect(html).toContain("It ends with -22");
+    expect(html).toContain("four groups of 8");
+    expect(count()).toEqual({ n: 0 });
+    // 楽天のIDも元のまま
+    expect(t.raw.prepare("SELECT credentials FROM affiliate_accounts WHERE provider='rakuten' AND influencer_id='inf1'").get()).toEqual({ credentials: JSON.stringify({ affiliateId: "own-inf1" }) });
+  });
+
+  it("保存済みのまま変えていないIDは、ほかの欄の保存を止めない", async () => {
+    const res = await save({ displayName: "B", rakutenAffiliateId: "own-inf1" });
+    expect(res.headers.get("location")).toBe("/admin/website?saved=1");
+  });
+
+  it("本人のIDだけを保存し、保存済みの印を出す", async () => {
+    const res = await save({ amazonTrackingId: " mytag-22 ", rakutenAffiliateId: "0ea62065.34400275.0ea62066.204f04c0" });
+    expect(res.headers.get("location")).toBe("/admin/website?saved=1");
+    expect(t.raw.prepare("SELECT provider, owner_type, influencer_id, credentials FROM affiliate_accounts WHERE influencer_id = 'inf1' ORDER BY provider").all()).toEqual([
+      { provider: "amazon", owner_type: "influencer", influencer_id: "inf1", credentials: JSON.stringify({ trackingId: "mytag-22" }) },
+      {
+        provider: "rakuten",
+        owner_type: "influencer",
+        influencer_id: "inf1",
+        credentials: JSON.stringify({ affiliateId: "0ea62065.34400275.0ea62066.204f04c0" }),
+      },
     ]);
+    const html = await (await t.req("/admin/website?saved=1", { as: "inf1" })).text();
+    expect(html.match(/✓ Added/g)?.length).toBe(2);
+    expect(html).toContain('class="toast"');
+  });
+
+  it("空にすると消える", async () => {
+    await save({ amazonTrackingId: "mytag-22" });
+    await save({ amazonTrackingId: "" });
+    expect(count()).toEqual({ n: 0 });
   });
 });
 
