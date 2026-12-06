@@ -237,4 +237,36 @@ describe("通知をオンにする案内", () => {
     expect(html.match(/requestPermission/g)).toHaveLength(1);
     expect(html).toMatch(/async function enable\(\)\{\s*var p=await Notification\.requestPermission\(\)/);
   });
+
+  it("ページのリンクはアイコンのメニューから開く・コピーする（設定画面にリンクのブロックは出さない）", async () => {
+    for (const path of ["/admin", "/admin/earnings", "/admin/website"]) {
+      const html = await (await t.req(path, { as: "inf1" })).text();
+      expect(html).toContain('href="/inf1_handle"');
+      expect(html).toContain('id="copy-page-link" data-path="/inf1_handle"');
+      expect(html).toMatch(/class="admin-tag"[^>]*>Admin</);
+      expect(html).toContain('aria-label="Main"');
+      // 上は自分のサイト風（名前＋鉛筆）。サービス名のロゴは出さない
+      expect(html).toContain("Name inf1");
+      expect(html).toContain('href="/admin/website#profile" aria-label="Edit my page"');
+      expect(html).not.toContain('class="wordmark"');
+    }
+    expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain("Your posts");
+  });
+
+  it("タブは Content と Insights だけ。Content が最初の画面で、確認待ちが上に出る", async () => {
+    const html = await (await t.req("/admin", { as: "inf1" })).text();
+    expect(html).toContain('aria-current="page"');
+    expect(html).toMatch(/aria-current="page"[^>]*>Content</);
+    expect(html).toMatch(/>Insights</);
+    expect(html).not.toMatch(/>Home</);
+    expect(html).not.toMatch(/href="\/admin\/website"[^>]*>Website</);
+    expect(html.indexOf('id="review"')).toBeLessThan(html.indexOf('id="posts"'));
+    expect(html).toContain("/admin/posts/p1");
+    const insights = await (await t.req("/admin/earnings", { as: "inf1" })).text();
+    expect(insights).toContain('class="stats"');
+    expect((await t.req("/admin/content?platform=tiktok", { as: "inf1" })).headers.get("location")).toBe("/admin?platform=tiktok");
+    const settings = await (await t.req("/admin/website", { as: "inf1" })).text();
+    expect(settings).not.toContain("Your website");
+    expect(settings).not.toContain("Add to bio");
+  });
 });
