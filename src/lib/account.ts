@@ -6,7 +6,7 @@ import { revokeAccess } from "./instagram";
 
 /**
  * インフルエンサー1人分のデータをすべて削除する。
- * 投稿・商品リンク・アフィリエイトID・通知の購読・Instagramのトークンを消し、公開ページもなくなる。
+ * 投稿・商品リンク・クリック数・アフィリエイトID・通知の購読・Instagramのトークンを消し、公開ページもなくなる。
  * 外部キーの ON DELETE CASCADE に頼らず、テーブルごとに明示的に消す。
  */
 export async function deleteInfluencer(env: Bindings, influencerId: string): Promise<void> {
@@ -19,6 +19,7 @@ export async function deleteInfluencer(env: Bindings, influencerId: string): Pro
   if (token) await revokeAccess(env, token.access_token).catch((e) => console.warn("revoke failed", String(e)));
   await db.batch([
     db.prepare("DELETE FROM post_products WHERE post_id IN (SELECT id FROM posts WHERE influencer_id = ?1)").bind(influencerId),
+    db.prepare("DELETE FROM link_clicks WHERE influencer_id = ?1").bind(influencerId),
     db.prepare("DELETE FROM posts WHERE influencer_id = ?1").bind(influencerId),
     db.prepare("DELETE FROM affiliate_accounts WHERE influencer_id = ?1").bind(influencerId),
     db.prepare("DELETE FROM push_subscriptions WHERE influencer_id = ?1").bind(influencerId),

@@ -55,7 +55,7 @@ function ProductLink(props: { p: ProfileProduct }) {
   if (p.provider === "amazon") return <AmazonLink p={p} />;
   // affiliate_url はAPIが返したものをそのまま使う（短縮・リダイレクト・改変をしない）
   return (
-    <a href={p.affiliate_url} target="_blank" rel="sponsored noopener" class="card row" style="gap:12px;text-decoration:none;padding:10px">
+    <a href={p.affiliate_url} data-click={p.id} target="_blank" rel="sponsored noopener" class="card row" style="gap:12px;text-decoration:none;padding:10px">
       {p.image_url ? (
         <img src={p.image_url} alt="" loading="lazy" style="width:64px;height:64px;flex-shrink:0;border-radius:8px;object-fit:cover;background:var(--panel)" />
       ) : (
@@ -76,7 +76,7 @@ function ProductLink(props: { p: ProfileProduct }) {
 /** Amazonの検索リンク（商品名でAmazonを検索する。title は検索する言葉） */
 function AmazonLink(props: { p: ProfileProduct }) {
   return (
-    <a href={props.p.affiliate_url} target="_blank" rel="sponsored noopener" class="card row" style="gap:12px;text-decoration:none;padding:10px 10px 10px 14px">
+    <a href={props.p.affiliate_url} data-click={props.p.id} target="_blank" rel="sponsored noopener" class="card row" style="gap:12px;text-decoration:none;padding:10px 10px 10px 14px">
       <div class="stack" style="flex:1;min-width:0;gap:4px">
         <div class="t14" style="font-weight:600;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{props.p.title}</div>
         <div class="t13 sub">Amazonで探す</div>
@@ -85,6 +85,12 @@ function AmazonLink(props: { p: ProfileProduct }) {
     </a>
   );
 }
+
+/**
+ * 商品リンクが押されたら、どのリンクかだけをこちらに知らせる（Insights のクリック数）。
+ * リンクの行き先は変えず、移動も止めない（sendBeacon はページを離れても届く）。
+ */
+const CLICK_JS = `(function(){function send(e){if(e.button>1)return;var a=e.target.closest&&e.target.closest('a[data-click]');if(!a)return;var b=new URLSearchParams({p:a.dataset.click});try{if(navigator.sendBeacon&&navigator.sendBeacon('/api/click',b))return}catch(_){}fetch('/api/click',{method:'POST',body:b,keepalive:true}).catch(function(){})}document.addEventListener('click',send);document.addEventListener('auxclick',send)})();`;
 
 /** 8. 公開プロフィール（投稿はリンクカード。サムネイルはInstagramのURLを参照するだけで、画像・動画は保存しない） */
 export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string; amazonAssociate?: boolean }) {
@@ -148,7 +154,7 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
             </div>
             <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
               {picks.slice(0, 12).map((p) => (
-                <a href={p.affiliate_url} target="_blank" rel="sponsored noopener" class="stack" style="gap:6px;text-decoration:none;color:var(--ink)">
+                <a href={p.affiliate_url} data-click={p.id} target="_blank" rel="sponsored noopener" class="stack" style="gap:6px;text-decoration:none;color:var(--ink)">
                   {p.image_url ? (
                     <img src={p.image_url} alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--bg)" />
                   ) : (
@@ -172,6 +178,7 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
           <LegalLinks />
         </footer>
       </div>
+      <script dangerouslySetInnerHTML={{ __html: CLICK_JS }} />
       <script
         dangerouslySetInnerHTML={{
           __html: `document.getElementById('share').addEventListener('click',function(e){var u=e.currentTarget.dataset.url;if(navigator.share){navigator.share({url:u,title:document.title}).catch(function(){})}else{navigator.clipboard.writeText(u)}});`,

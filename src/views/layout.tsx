@@ -43,6 +43,12 @@ h1,h2,p{margin:0}
 .stats>div{padding:14px 0;display:flex;flex-direction:column;gap:2px}
 .stats>div+div{padding-left:14px;border-left:1px solid var(--line)}
 .stats .v{font-size:18px;font-weight:600}.stats .l{font-size:12px;color:var(--sub)}
+.bars{display:flex;align-items:flex-end;gap:2px;height:96px;border-bottom:1px solid var(--line)}
+.bar{flex:1;height:100%;display:flex;align-items:flex-end;position:relative;cursor:default}
+.bar>span{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--ink)}
+.bar:hover>span{opacity:.7}
+.bar:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:4px 8px;border-radius:6px;background:var(--ink);color:var(--on-ink);font-size:12px;z-index:5;pointer-events:none}
+.bar:nth-child(-n+4):hover::after{left:0;transform:none}.bar:nth-last-child(-n+4):hover::after{left:auto;right:0;transform:none}
 .big{font-size:40px;font-weight:700;letter-spacing:-0.03em}
 .field{display:flex;flex-direction:column;gap:6px}
 .field label{font-size:13px;color:var(--sub)}
