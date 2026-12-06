@@ -1,4 +1,5 @@
 import type { Child } from "hono/jsx";
+import { guideUrl } from "./guide";
 import { IconChevronLeft, IconChevronRight, IconPencil, IconPlay, IconTag } from "./icons";
 import { Layout } from "./layout";
 import { LegalLinks } from "./legal";
@@ -440,7 +441,7 @@ export function ConnectionsPage(props: {
           value={props.affiliate.amazon}
           placeholder="yourname-22"
           error={props.errors?.amazon}
-          link="https://affiliate.amazon.co.jp/"
+          link={guideUrl("amazon-id")}
         />
         <AffiliateField
           id="rakuten-id"
@@ -449,7 +450,7 @@ export function ConnectionsPage(props: {
           value={props.affiliate.rakuten}
           placeholder="0ea62065.34400275.0ea62066.204f04c0"
           error={props.errors?.rakuten}
-          link="https://webservice.rakuten.co.jp/"
+          link={guideUrl("rakuten-id")}
         />
         <button class="btn primary lg">Save</button>
       </form>
