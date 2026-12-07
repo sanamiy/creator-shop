@@ -16,6 +16,7 @@ import {
   ContentPage,
   EarningsPage,
   PostReviewPage,
+  ReviewListPage,
   WebsitePage,
   type ContentPost,
   type Me,
@@ -25,7 +26,7 @@ import {
 import { ConnectPage } from "./views/onboarding";
 import { DataDeletionPage, PrivacyPage, TermsPage, type Lang } from "./views/legal";
 import { DeleteAccountPage } from "./views/account";
-import { addLink, getLink, LINK_TITLE_MAX, listLinks, MAX_LINKS, moveLink, movePinnedPost, normalizeUrl, pinPost, unpinPost, type PinnedPost } from "./lib/links";
+import { addLink, getLink, LINK_TITLE_MAX, listLinks, MAX_LINKS, moveLink, movePinnedPost, normalizeUrl, pinPost, unpinPost } from "./lib/links";
 import { LinkEditPage } from "./views/links";
 import { LandingPage, ProfilePage, type ProfileInfluencer, type ProfileProduct } from "./views/site";
 import type { Context } from "hono";
@@ -204,51 +205,71 @@ app.get("/admin/connect", async (c) => {
   return c.html(<ConnectPage igUsername={ig?.username} error={c.req.query("error")} />);
 });
 
-// ログインして最初に開く画面（Content）: 確認待ちの投稿と、ページに出す投稿の一覧
+// ログインして最初に開く画面（Content）: 公開ページに載る投稿をページと同じ順に。確認待ちは上のお知らせにまとめる
 app.get("/admin", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
   // 開かれたときに新着を確認（5分に1回まで。裏で動かし、見つかれば通知が届く）
   c.executionCtx.waitUntil(checkForNewPosts(c.env, me.id));
-  const platform = c.req.query("platform") ?? "all";
-  const [ig, review, posts, pinned] = await Promise.all([
+  const [ig, reviewCount, posts, opts] = await Promise.all([
     igAccount(c, me.id),
-    c.env.DB.prepare(
-      `SELECT id, first_sentence, ${POST_IMAGE_SQL} AS image_url,
-              (SELECT COUNT(*) FROM post_products pp WHERE pp.post_id = posts.id) AS candidates
-       FROM posts WHERE influencer_id = ?1 AND status = 'needs_review' ORDER BY posted_at DESC LIMIT 20`,
-    )
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM posts WHERE influencer_id = ?1 AND status = 'needs_review'")
       .bind(me.id)
-      .all<ReviewItem>(),
+      .first<{ n: number }>(),
     c.env.DB.prepare(
-      `SELECT id, first_sentence, media_type, status, permalink, pin_order, ${POST_IMAGE_SQL} AS image_url
-       FROM posts WHERE influencer_id = ?1 ORDER BY posted_at DESC LIMIT 90`,
+      // 公開ページと同じ並び（固定したものが上、そのあとは新しい順）。ページに出ていないものはあとで分ける
+      `SELECT id, first_sentence, status, pin_order, ${POST_IMAGE_SQL} AS image_url,
+              (SELECT COUNT(*) FROM post_products pp WHERE pp.post_id = posts.id AND pp.selected = 1) AS products
+       FROM posts WHERE influencer_id = ?1 AND status != 'needs_review'
+       ORDER BY pin_order IS NULL, pin_order, posted_at DESC LIMIT 200`,
     )
       .bind(me.id)
       .all<ContentPost>(),
-    c.env.DB.prepare(
-      `SELECT id, first_sentence, status, ${POST_IMAGE_SQL} AS image_url
-       FROM posts WHERE influencer_id = ?1 AND pin_order IS NOT NULL ORDER BY pin_order, posted_at DESC`,
-    )
-      .bind(me.id)
-      .all<PinnedPost>(),
+    c.env.DB.prepare("SELECT show_picks FROM influencers WHERE id = ?1").bind(me.id).first<{ show_picks: number }>(),
   ]);
+  const n = reviewCount?.n ?? 0;
   return c.html(
     <ContentPage
       me={me}
-      review={review.results}
+      reviewCount={n}
       lastSyncedAt={ig?.last_synced_at ?? null}
       syncError={ig?.last_sync_error ?? null}
-      flash={c.req.query("synced") ? "Import finished." : undefined}
-      askPush={!!c.req.query("synced") || review.results.length > 0}
-      posts={posts.results}
-      pinned={pinned.results}
-      platform={platform}
-      status="all"
+      flash={c.req.query("synced") ? "Import finished." : c.req.query("picks") ? "Saved" : undefined}
+      askPush={!!c.req.query("synced") || n > 0}
+      posts={posts.results.filter((p) => p.status === "published")}
+      offPage={posts.results.filter((p) => p.status !== "published")}
+      showPicks={opts?.show_picks !== 0}
     />,
   );
 });
 
+// 確認待ちの投稿（Content のお知らせから）
+app.get("/admin/review", async (c) => {
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
+  const [ig, review] = await Promise.all([
+    igAccount(c, me.id),
+    c.env.DB.prepare(
+      `SELECT id, first_sentence, ${POST_IMAGE_SQL} AS image_url,
+              (SELECT COUNT(*) FROM post_products pp WHERE pp.post_id = posts.id) AS candidates
+       FROM posts WHERE influencer_id = ?1 AND status = 'needs_review' ORDER BY posted_at DESC LIMIT 50`,
+    )
+      .bind(me.id)
+      .all<ReviewItem>(),
+  ]);
+  return c.html(<ReviewListPage review={review.results} lastSyncedAt={ig?.last_synced_at ?? null} />);
+});
+
+// 公開ページの Picks（下の商品グリッド）を出す・出さない
+app.post("/admin/picks", async (c) => {
+  const s = await getSession(c);
+  if (!s) return toConnect(c);
+  const form = await c.req.formData();
+  await c.env.DB.prepare("UPDATE influencers SET show_picks = ?1 WHERE id = ?2")
+    .bind(form.get("show") === "1" ? 1 : 0, s.influencerId)
+    .run();
+  return c.redirect("/admin?picks=1#picks", 303);
+});
 
 app.post("/admin/sync", async (c) => {
   const s = await getSession(c);
@@ -260,10 +281,7 @@ app.post("/admin/sync", async (c) => {
 });
 
 // 以前の Content タブのURL（通知やブックマーク）は、いまの最初の画面へ
-app.get("/admin/content", (c) => {
-  const platform = c.req.query("platform");
-  return c.redirect(platform ? `/admin?platform=${encodeURIComponent(platform)}` : "/admin", 302);
-});
+app.get("/admin/content", (c) => c.redirect("/admin", 302));
 
 app.get("/admin/posts/:id", async (c) => {
   const me = await loadMe(c);
@@ -330,7 +348,7 @@ app.post("/admin/posts/:id", async (c) => {
   }
   if (action === "pin" || action === "unpin") {
     await (action === "pin" ? pinPost : unpinPost)(c.env, s.influencerId, postId);
-    return c.redirect(action === "pin" ? "/admin#pinned" : `/admin/posts/${postId}`, 303);
+    return c.redirect(action === "pin" ? "/admin#posts" : `/admin/posts/${postId}`, 303);
   }
   if (action === "publish") {
     await setStatus("published").run();
@@ -339,7 +357,9 @@ app.post("/admin/posts/:id", async (c) => {
   } else if (action === "hide") {
     await setStatus("hidden").run();
   }
-  return c.redirect("/admin", 303);
+  // 確認待ちがまだあれば一覧に戻って次を確かめられるように
+  const left = await db.prepare("SELECT 1 FROM posts WHERE influencer_id = ?1 AND status = 'needs_review' LIMIT 1").bind(s.influencerId).first();
+  return c.redirect(left ? "/admin/review" : "/admin", 303);
 });
 
 /** 固定した投稿の並べ替え（Content タブの矢印） */
@@ -348,7 +368,7 @@ app.post("/admin/posts/:id/move", async (c) => {
   if (!s) return toConnect(c);
   const form = await c.req.formData();
   await movePinnedPost(c.env, s.influencerId, c.req.param("id"), form.get("dir") === "up" ? -1 : 1);
-  return c.redirect("/admin#pinned", 303);
+  return c.redirect("/admin#posts", 303);
 });
 
 // ---- 自由に置くリンク（公開ページのボタン） ----
@@ -651,11 +671,11 @@ app.get("/:handle", async (c) => {
   const db = c.env.DB;
   const influencer = await db
     .prepare(
-      `SELECT i.id, i.handle, i.display_name, i.bio, i.avatar_url, i.theme, a.username AS ig_username
+      `SELECT i.id, i.handle, i.display_name, i.bio, i.avatar_url, i.theme, i.show_picks, a.username AS ig_username
        FROM influencers i LEFT JOIN instagram_accounts a ON a.influencer_id = i.id WHERE i.handle = ?1`,
     )
     .bind(handle)
-    .first<ProfileInfluencer & { id: string }>();
+    .first<ProfileInfluencer & { id: string; show_picks: number }>();
   if (!influencer) return c.notFound();
   // 公開ページが開かれたときも新着を確認（5分に1回まで）
   c.executionCtx.waitUntil(checkForNewPosts(c.env, influencer.id));
@@ -689,6 +709,7 @@ app.get("/:handle", async (c) => {
       links={links}
       posts={posts.map((p) => ({ ...p, products: byPost.get(p.id) ?? [] }))}
       amazonAssociate={products.some((p) => p.provider === "amazon")}
+      showPicks={influencer.show_picks !== 0}
     />,
   );
 });

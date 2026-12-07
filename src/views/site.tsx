@@ -102,7 +102,7 @@ const CLICK_JS = `(function(){function send(e){if(e.button>1)return;var a=e.targ
 const VIEW_JS = `(function(){var h=document.currentScript.dataset.h,u=new URL(location.href),q=u.searchParams,f=q.get('from')||q.get('utm_source')||'';var b=new URLSearchParams({h:h,f:f,r:document.referrer});try{if(!(navigator.sendBeacon&&navigator.sendBeacon('/api/view',b)))fetch('/api/view',{method:'POST',body:b,keepalive:true}).catch(function(){})}catch(_){}var ks=['from','utm_source','utm_medium','utm_campaign','utm_content','utm_term'];if(ks.some(function(k){return q.has(k)})){ks.forEach(function(k){q.delete(k)});var s=q.toString();history.replaceState(null,'',u.pathname+(s?'?'+s:'')+u.hash)}})();`;
 
 /** 8. 公開プロフィール（投稿はリンクカード。サムネイルはInstagramのURLを参照するだけで、画像・動画は保存しない） */
-export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string; amazonAssociate?: boolean; links?: ProfileLink[] }) {
+export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string; amazonAssociate?: boolean; links?: ProfileLink[]; showPicks?: boolean }) {
   const inf = props.influencer;
   const name = inf.display_name || inf.handle;
   // Picks は個別の商品だけ（Amazonの検索リンクは画像も価格も無いので投稿の下にだけ出す）
@@ -151,7 +151,7 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
           ))}
         </div>
 
-        {picks.length > 0 && (
+        {props.showPicks !== false && picks.length > 0 && (
           <div class="stack" id="picks" style="margin-top:40px;padding:28px 20px;background:var(--panel);gap:16px">
             <div class="between">
               <h2 style="font-size:20px;font-weight:700;letter-spacing:-0.02em">Picks</h2>

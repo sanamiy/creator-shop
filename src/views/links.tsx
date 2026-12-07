@@ -2,7 +2,7 @@
  * 自由に置くリンクと、並べ替え・上に固定の画面パーツ。
  * 並べ替えはスマホで押しやすい上下の矢印ボタン（押すと1つずつ動く）。ドラッグは使わない。
  */
-import type { ProfileLink, PinnedPost } from "../lib/links";
+import type { ProfileLink } from "../lib/links";
 import { LINK_TITLE_MAX, shortHost } from "../lib/links";
 import { IconChevronLeft, IconChevronRight, IconTag } from "./icons";
 import { Layout } from "./layout";
@@ -29,7 +29,7 @@ const arrowStyle =
   "width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0";
 
 /** 上下の矢印。端では押せない見た目にする */
-function MoveButtons(props: { action: string; first: boolean; last: boolean; label: string }) {
+export function MoveButtons(props: { action: string; first: boolean; last: boolean; label: string }) {
   const btn = (dir: "up" | "down", disabled: boolean) => (
     <form action={props.action} method="post" style="margin:0">
       <input type="hidden" name="dir" value={dir} />
@@ -81,37 +81,6 @@ export function LinksSection(props: { links: ProfileLink[]; from?: string }) {
             </div>
           </a>
           {n > 1 && <MoveButtons action={`/admin/links/${l.id}/move${q}`} first={i === 0} last={i === n - 1} label={l.title} />}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** Content タブの「Pinned」: 上に固定した投稿。1件以上あるときだけ出す */
-export function PinnedSection(props: { posts: PinnedPost[] }) {
-  const n = props.posts.length;
-  if (n === 0) return null;
-  return (
-    <div class="stack" id="pinned">
-      <h2 class="h2" style="margin-bottom:4px">Pinned</h2>
-      {props.posts.map((p, i) => (
-        <div class="row" style="gap:12px;padding:10px 0;border-bottom:1px solid var(--line)">
-          <a href={`/admin/posts/${p.id}`} class="row" style="flex:1;min-width:0;gap:12px;text-decoration:none;color:var(--ink)">
-            {p.image_url ? (
-              <img class="thumb" src={p.image_url} alt="" loading="lazy" style="width:44px;height:44px" />
-            ) : (
-              <div class="thumb" style="width:44px;height:44px">
-                <IconTag />
-              </div>
-            )}
-            <div class="stack" style="min-width:0;gap:2px">
-              <div style="font-size:14px;font-weight:600;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">
-                {p.first_sentence || "(no caption)"}
-              </div>
-              {p.status !== "published" && <div class="t12 sub">Not on your page</div>}
-            </div>
-          </a>
-          {n > 1 && <MoveButtons action={`/admin/posts/${p.id}/move`} first={i === 0} last={i === n - 1} label={p.first_sentence || "post"} />}
         </div>
       ))}
     </div>
