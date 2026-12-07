@@ -183,8 +183,6 @@ export function ContentPage(props: {
   /** 取り込み直後や確認待ちがあるとき。通知がまだオフなら、オンにするかを一度だけ尋ねる */
   askPush?: boolean;
   posts: ContentPost[];
-  /** 公開ページの上に出す自由なリンク（非表示のものも含む） */
-  links?: ProfileLink[];
   /** 上に固定した投稿（上から順に） */
   pinned?: PinnedPost[];
   platform: string;
@@ -220,7 +218,6 @@ export function ContentPage(props: {
             <button class="btn sm">Import posts</button>
           </form>
         </div>
-        <LinksSection links={props.links ?? []} />
         <PinnedSection posts={props.pinned ?? []} />
       </div>
       <div class="chips" role="tablist" aria-label="Filter by platform" style="padding:0 20px" id="posts">
@@ -595,8 +592,14 @@ export function ConnectionsPage(props: {
   );
 }
 
-/** プロフィール編集（右上の鉛筆から。タブはない）: 名前・自己紹介・テーマ */
-export function ProfileEditPage(props: { me: Me & { bio: string | null; theme: string }; from?: string; flash?: string }) {
+/** プロフィール編集（右上の鉛筆から。タブはない）: 名前・自己紹介・テーマと、公開ページの上に出すリンク */
+export function ProfileEditPage(props: {
+  me: Me & { bio: string | null; theme: string };
+  /** 公開ページの上に出す自由なリンク（非表示のものも含む）。追加・編集・並べ替えはそれぞれその場で保存される */
+  links: ProfileLink[];
+  from?: string;
+  flash?: string;
+}) {
   const themes = [
     { id: "light", label: "Light", swatch: "#FFFFFF", ink: "#111111" },
     { id: "dark", label: "Dark", swatch: "#111111", ink: "#F5F5F5" },
@@ -637,6 +640,10 @@ export function ProfileEditPage(props: { me: Me & { bio: string | null; theme: s
         </div>
         <button class="btn primary lg">Save</button>
       </form>
+      {/* リンクは1件ずつその場で保存されるので、上の Save の外に置く */}
+      <div style="border-top:1px solid var(--line);padding-top:24px">
+        <LinksSection links={props.links} from={props.from} />
+      </div>
       <script
         dangerouslySetInnerHTML={{
           __html: `document.querySelectorAll('input[name=theme]').forEach(function(r){r.addEventListener('change',function(){document.querySelectorAll('input[name=theme]').forEach(function(x){x.parentElement.style.border=x.checked?'1.5px solid var(--ink)':'1px solid var(--line)'})})});`,

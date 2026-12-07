@@ -57,7 +57,7 @@ describe("URLの確かめ", () => {
 describe("リンクの追加・編集", () => {
   it("足したリンクはいちばん上に入り、公開ページでプロフィールの下・投稿の上にボタンで出る", async () => {
     seedPost(t.raw, "p1", "inf1", "published");
-    expect((await t.post("/admin/links", { title: "YouTube", url: "youtube.com/@me" })).headers.get("location")).toBe("/admin?link=added#links");
+    expect((await t.post("/admin/links", { title: "YouTube", url: "youtube.com/@me" })).headers.get("location")).toBe("/admin/profile?link=added#links");
     await t.post("/admin/links", { title: "ブログ", url: "https://note.com/me" });
     expect(t.links().map((l) => l.title)).toEqual(["ブログ", "YouTube"]);
     expect(t.links()[1].url).toBe("https://youtube.com/@me");
@@ -67,11 +67,14 @@ describe("リンクの追加・編集", () => {
     expect(html.indexOf("ブログ")).toBeLessThan(html.indexOf("YouTube"));
     expect(html.indexOf("YouTube")).toBeLessThan(html.indexOf("<article"));
 
-    const admin = await (await t.req("/admin", { as: "inf1" })).text();
-    expect(admin).toContain('id="links"');
-    expect(admin).toContain("youtube.com");
-    expect(admin.indexOf('id="review"')).toBeLessThan(admin.indexOf('id="links"'));
-    expect(admin.indexOf('id="links"')).toBeLessThan(admin.indexOf('id="posts"'));
+    // 管理画面では Content ではなく、プロフィール編集（鉛筆）の Save の下に出る
+    const content = await (await t.req("/admin", { as: "inf1" })).text();
+    expect(content).not.toContain('id="links"');
+    const profile = await (await t.req("/admin/profile?link=added", { as: "inf1" })).text();
+    expect(profile).toContain('id="links"');
+    expect(profile).toContain("youtube.com");
+    expect(profile).toContain("Link added");
+    expect(profile.indexOf('name="theme"')).toBeLessThan(profile.indexOf('id="links"'));
   });
 
   it("使えないURLは保存せず、入力を残してエラーを出す", async () => {
@@ -98,12 +101,12 @@ describe("リンクの追加・編集", () => {
 
     await t.post(`/admin/links/${id}`, { action: "hide" });
     expect(await (await t.req("/inf1_handle")).text()).not.toContain("shop.example.com");
-    expect(await (await t.req("/admin", { as: "inf1" })).text()).toContain("Hidden · ");
+    expect(await (await t.req("/admin/profile", { as: "inf1" })).text()).toContain("Hidden · ");
 
     await t.post(`/admin/links/${id}`, { action: "show" });
     expect(await (await t.req("/inf1_handle")).text()).toContain("shop.example.com");
 
-    expect((await t.post(`/admin/links/${id}`, { action: "delete" })).headers.get("location")).toBe("/admin?link=deleted#links");
+    expect((await t.post(`/admin/links/${id}`, { action: "delete" })).headers.get("location")).toBe("/admin/profile?link=deleted#links");
     expect(t.links()).toEqual([]);
   });
 
@@ -131,6 +134,17 @@ describe("リンクの追加・編集", () => {
     const res = await t.req("/admin/links", { method: "POST", body: new URLSearchParams({ title: "x", url: "https://x.example.com" }) });
     expect(res.status).toBe(303);
     expect(t.links()).toEqual([]);
+  });
+
+  it("プロフィール編集を開いたタブ（from）はリンクの画面を通っても引き継ぎ、知らない値は捨てる", async () => {
+    const added = await t.post("/admin/links?from=earnings", { title: "A", url: "https://a.example.com" });
+    expect(added.headers.get("location")).toBe("/admin/profile?link=added&from=earnings#links");
+    const id = t.links()[0].id;
+    const profile = await (await t.req("/admin/profile?from=earnings", { as: "inf1" })).text();
+    expect(profile).toContain(`href="/admin/links/${id}?from=earnings"`);
+    const edit = await (await t.req(`/admin/links/${id}?from=earnings`, { as: "inf1" })).text();
+    expect(edit).toContain('href="/admin/profile?from=earnings#links"');
+    expect((await t.post(`/admin/links/${id}/move?from=evil`, { dir: "up" })).headers.get("location")).toBe("/admin/profile#links");
   });
 
   it("押された回数を数え、Insights の Top links に出る。隠したリンクは数えない", async () => {
