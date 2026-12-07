@@ -334,23 +334,32 @@ describe("通知をオンにする案内", () => {
     expect(html).toMatch(/async function enable\(\)\{\s*var p=await Notification\.requestPermission\(\)/);
   });
 
-  it("ページのリンクは名前の下の View my page と Copy link から開く・コピーする", async () => {
+  it("公開ページは上の段の View my page（歯車の左）から開き、場所ごとのリンクは Insights でコピーする", async () => {
     for (const path of ["/admin", "/admin/earnings", "/admin/connections"]) {
       const html = await (await t.req(path, { as: "inf1" })).text();
-      expect(html).toContain('href="/inf1_handle"');
-      expect(html).toContain('id="copy-page-link"');
-      // 貼る場所ごとの短い目印。Other は目印なし
-      for (const q of ["?from=ig", "?from=tt", "?from=x", ""]) expect(html).toContain(`data-path="/inf1_handle${q}"`);
       expect(html).toMatch(/class="admin-tag"[^>]*>Admin</);
       expect(html).toContain('aria-label="Main"');
       // 上は自分のサイト風（名前＋鉛筆）。サービス名のロゴは出さない
       expect(html).toContain("Name inf1");
-      // 公開ページを開くボタンが名前の下に見えている
+      // 公開ページを開くボタンは1つだけで、上の段の歯車・鉛筆より前（左）にある
       expect(html.match(/href="\/inf1_handle" target="_blank"/g)?.length).toBe(1);
+      const view = html.indexOf('href="/inf1_handle" target="_blank"');
+      expect(view).toBeGreaterThan(html.indexOf('class="admin-tag"'));
+      expect(view).toBeLessThan(html.indexOf('aria-label="Settings"'));
+      expect(html.indexOf('aria-label="Settings"')).toBeLessThan(html.indexOf('aria-label="Edit profile"'));
       expect(html).toMatch(/href="\/admin\/profile\?from=\w+" aria-label="Edit profile"/);
       expect(html).not.toContain('class="wordmark"');
+      // ヘッダーにはもうコピーを置かない
+      if (path !== "/admin/earnings") expect(html).not.toContain('id="copy-page-link"');
     }
     expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain("Your posts");
+    // Insights では、訪問がまだなくても訪問元の見出しとコピーが出る
+    const ins = await (await t.req("/admin/earnings", { as: "inf1" })).text();
+    expect(ins).toContain('id="copy-page-link"');
+    expect(ins).toContain("Where visitors came from");
+    expect(ins.indexOf("Where visitors came from")).toBeLessThan(ins.indexOf('id="copy-page-link"'));
+    // 貼る場所ごとの短い目印。Other は目印なし
+    for (const q of ["?from=ig", "?from=tt", "?from=x", ""]) expect(ins).toContain(`data-path="/inf1_handle${q}"`);
   });
 
   it("タブは Content と Insights だけ。Content が最初の画面で、確認待ちが上に出る", async () => {

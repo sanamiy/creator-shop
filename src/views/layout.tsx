@@ -78,12 +78,9 @@ textarea.input{padding:12px 14px;line-height:1.5;resize:none}
 .switch[aria-checked=true]{background:var(--ink)}
 .switch[aria-checked=true]::after{transform:translateX(20px);background:var(--on-ink)}
 .switch[disabled]{opacity:.4;cursor:default}
-.copy-link{position:static}
-.copy-link>summary{list-style:none;cursor:pointer}
-.copy-link>summary::-webkit-details-marker{display:none}
-.copy-menu{position:absolute;left:50%;transform:translateX(-50%);top:40px;z-index:10;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;gap:8px;text-align:left;white-space:nowrap}
-.copy-menu .chips{gap:6px;flex-wrap:nowrap}
-.copy-menu .chip{min-height:32px;padding:0 12px;font-size:13px;cursor:pointer}
+.view-page{min-height:32px;padding:0 10px 0 12px;gap:4px;margin-right:2px;white-space:nowrap}
+.copy-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.copy-chip{min-height:36px;padding:0 6px;justify-content:center;cursor:pointer}
 .icon-btn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:var(--ink);text-decoration:none}
 .admin-tag{font-size:11px;font-weight:600;letter-spacing:.04em;padding:3px 7px;border-radius:6px;background:var(--panel);color:var(--sub)}
 .soon-tag{font-size:11px;font-weight:600;padding:3px 7px;border-radius:6px;border:1px solid var(--line);color:var(--sub)}
