@@ -449,6 +449,7 @@ app.get("/admin/connections", async (c) => {
       me={me}
       igUsername={ig?.username ?? null}
       affiliate={{ amazon: aff.amazon, rakuten: aff.rakuten }}
+      editing={c.req.query("edit")}
       flash={c.req.query("saved") ? "Saved" : undefined}
     />,
   );
@@ -481,10 +482,11 @@ app.post("/admin/affiliate", async (c) => {
   if (!s) return toConnect(c);
   const form = await c.req.formData();
   const text = (k: string, max: number) => String(form.get(k) ?? "").trim().slice(0, max);
-  const affiliateId = text("rakutenAffiliateId", 100).replace(/\s+/g, "");
-  const amazonTag = text("amazonTrackingId", 80).replace(/\s+/g, "");
-  // 保存済みのまま変えていないIDは確かめ直さない（もう片方だけ直したいときに止めない）
+  // 行ごとに保存する（Amazon・楽天は別々のフォーム）。送られてこなかった方は今のまま
   const current = await ownAffiliateIds(c, s.influencerId);
+  const affiliateId = form.has("rakutenAffiliateId") ? text("rakutenAffiliateId", 100).replace(/\s+/g, "") : current.rakuten;
+  const amazonTag = form.has("amazonTrackingId") ? text("amazonTrackingId", 80).replace(/\s+/g, "") : current.amazon;
+  // 保存済みのまま変えていないIDは確かめ直さない（もう片方だけ直したいときに止めない）
   const errors = {
     amazon: amazonTag && amazonTag !== current.amazon && !isValidAmazonTag(amazonTag) ? "This doesn't look like a tracking ID. It ends with -22, like yourname-22." : undefined,
     rakuten:
@@ -493,14 +495,15 @@ app.post("/admin/affiliate", async (c) => {
         : undefined,
   };
   if (errors.amazon || errors.rakuten) {
-    // 何も保存せず、入力した内容をそのまま残して画面を出し直す
+    // 何も保存せず、入力した内容をそのまま残して、その行の入力欄を開いたまま出し直す
     const me = await loadMe(c);
     if (!me) return toConnect(c);
     return c.html(
       <ConnectionsPage
         me={me}
         igUsername={(await igAccount(c, me.id))?.username ?? null}
-        affiliate={{ amazon: amazonTag, rakuten: affiliateId }}
+        affiliate={current}
+        draft={{ amazon: amazonTag, rakuten: affiliateId }}
         errors={errors}
       />,
       400,
@@ -521,9 +524,13 @@ app.post("/admin/affiliate", async (c) => {
         ]
       : []),
   ];
-  await db.batch([...setOwnId("rakuten", affiliateId ? { affiliateId } : null), ...setOwnId("amazon", amazonTag ? { trackingId: amazonTag } : null)]);
+  const writes = [
+    ...(form.has("rakutenAffiliateId") ? setOwnId("rakuten", affiliateId ? { affiliateId } : null) : []),
+    ...(form.has("amazonTrackingId") ? setOwnId("amazon", amazonTag ? { trackingId: amazonTag } : null) : []),
+  ];
+  if (writes.length) await db.batch(writes);
   // AmazonのIDが変わったら、取り込み済みの投稿のAmazonリンクも合わせる
-  if (before || amazonTag) await refreshAmazonLinks(c.env, s.influencerId);
+  if (form.has("amazonTrackingId") && (before || amazonTag)) await refreshAmazonLinks(c.env, s.influencerId);
   return c.redirect("/admin/connections?saved=1", 303);
 });
 
