@@ -77,13 +77,22 @@ describe("リンクの追加・編集", () => {
     expect(profile.indexOf('name="theme"')).toBeLessThan(profile.indexOf('id="links"'));
   });
 
-  it("使えないURLは保存せず、入力を残してエラーを出す", async () => {
+  it("使えないURLは保存せず、プロフィール編集の追加の入力欄を開いたまま、入力とエラーを出す", async () => {
     const res = await t.post("/admin/links", { title: "x", url: "javascript:alert(1)" });
     expect(res.status).toBe(400);
     const html = await res.text();
+    expect(html).toContain("Edit profile");
     expect(html).toContain("Enter a web address");
     expect(html).toContain('value="javascript:alert(1)"');
+    expect(html).not.toMatch(/action="\/admin\/links" method="post"[^>]*hidden/);
     expect(t.links()).toEqual([]);
+
+    await t.post("/admin/links", { title: "A", url: "https://a.example.com" });
+    const id = t.links()[0].id;
+    const bad = await t.post(`/admin/links/${id}`, { action: "save", title: "A", url: "nope" });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain('value="nope"');
+    expect(t.links()[0].url).toBe("https://a.example.com/");
   });
 
   it("題名が空ならドメインを題名にする", async () => {
@@ -94,7 +103,15 @@ describe("リンクの追加・編集", () => {
   it("編集・隠す・表示・削除。隠したものは公開ページに出ない", async () => {
     await t.post("/admin/links", { title: "A", url: "https://a.example.com" });
     const id = t.links()[0].id;
-    expect(await (await t.req(`/admin/links/${id}`, { as: "inf1" })).text()).toContain('value="https://a.example.com/"');
+    // 別ページには行かず、プロフィール編集のその行に入力欄がある（JSなしでは ?edit= で開いた状態で出る）
+    const page = await (await t.req("/admin/profile", { as: "inf1" })).text();
+    expect(page).toContain(`action="/admin/links/${id}"`);
+    expect(page).toContain('value="https://a.example.com/"');
+    expect(page).toMatch(new RegExp(`action="/admin/links/${id}" method="post"[^>]*hidden=""`));
+    const opened = await (await t.req(`/admin/profile?edit=${id}`, { as: "inf1" })).text();
+    expect(opened).not.toMatch(new RegExp(`action="/admin/links/${id}" method="post"[^>]*hidden`));
+    // 以前の別ページのURLは、入力欄を開いたプロフィール編集へ
+    expect((await t.req(`/admin/links/${id}`, { as: "inf1" })).headers.get("location")).toBe(`/admin/profile?edit=${id}#links`);
 
     await t.post(`/admin/links/${id}`, { action: "save", title: "Shop", url: "https://shop.example.com" });
     expect(t.links()[0]).toMatchObject({ title: "Shop", url: "https://shop.example.com/" });
@@ -124,7 +141,7 @@ describe("リンクの追加・編集", () => {
   it("他人のリンクは見られず、変えられない", async () => {
     await t.post("/admin/links", { title: "Mine", url: "https://mine.example.com" }, "inf2");
     const id = t.links("inf2")[0].id;
-    expect((await t.req(`/admin/links/${id}`, { as: "inf1" })).status).toBe(404);
+    expect(await (await t.req(`/admin/profile?edit=${id}`, { as: "inf1" })).text()).not.toContain("mine.example.com");
     expect((await t.post(`/admin/links/${id}`, { action: "delete" })).status).toBe(404);
     await t.post(`/admin/links/${id}/move`, { dir: "down" });
     expect(t.links("inf2")).toHaveLength(1);
@@ -141,9 +158,9 @@ describe("リンクの追加・編集", () => {
     expect(added.headers.get("location")).toBe("/admin/profile?link=added&from=earnings#links");
     const id = t.links()[0].id;
     const profile = await (await t.req("/admin/profile?from=earnings", { as: "inf1" })).text();
-    expect(profile).toContain(`href="/admin/links/${id}?from=earnings"`);
-    const edit = await (await t.req(`/admin/links/${id}?from=earnings`, { as: "inf1" })).text();
-    expect(edit).toContain('href="/admin/profile?from=earnings#links"');
+    expect(profile).toContain(`href="/admin/profile?edit=${id}&amp;from=earnings#links"`);
+    expect(profile).toContain(`action="/admin/links/${id}?from=earnings"`);
+    expect(profile).toContain('href="/admin/profile?from=earnings#links" data-cancel');
     expect((await t.post(`/admin/links/${id}/move?from=evil`, { dir: "up" })).headers.get("location")).toBe("/admin/profile#links");
   });
 

@@ -4,8 +4,6 @@
  */
 import type { ProfileLink } from "../lib/links";
 import { LINK_TITLE_MAX, shortHost } from "../lib/links";
-import { IconChevronLeft, IconChevronRight, IconTag } from "./icons";
-import { Layout } from "./layout";
 
 const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" } as const;
 const IconUp = () => (
@@ -51,116 +49,141 @@ export function MoveButtons(props: { action: string; first: boolean; last: boole
   );
 }
 
-/** リンクの画面から戻る先や、開いたタブ（?from=）を引き継ぐための末尾 */
-export const fromQuery = (from?: string) => (from ? `?from=${encodeURIComponent(from)}` : "");
+/** 開いたタブ（?from=）を引き継ぐための末尾 */
+export const fromQuery = (from?: string, lead = "?") => (from ? `${lead}from=${encodeURIComponent(from)}` : "");
 
-/** プロフィール編集の「Links」: 公開ページの上に出るボタンの一覧。行を押すと編集、矢印で並べ替え */
-export function LinksSection(props: { links: ProfileLink[]; from?: string }) {
+/** 入力欄を開いたまま出し直すとき（入力エラー、JSなしで ?edit= を開いたとき）の中身 */
+export type LinkEditing = { id: string; values?: { title: string; url: string }; error?: string };
+
+/**
+ * リンクの題名とURLの入力欄。追加（id="new"）も編集も同じ形で、行のその場に開く。
+ * 編集のときは Save の下に「隠す・表示」と「削除」を置く
+ */
+function LinkEditor(props: { link?: ProfileLink; editing?: LinkEditing; from?: string }) {
+  const l = props.link;
+  const key = l?.id ?? "new";
+  const open = props.editing?.id === key;
+  const v = (open && props.editing?.values) || { title: l?.title ?? "", url: l?.url ?? "" };
+  const error = open ? props.editing?.error : undefined;
+  const q = fromQuery(props.from);
+  const action = l ? `/admin/links/${l.id}${q}` : `/admin/links${q}`;
+  const errId = `link-${key}-err`;
+  return (
+    <form action={action} method="post" class="stack link-edit" style="gap:12px;margin:0" data-editor hidden={!open}>
+      <div class="field">
+        <label for={`link-${key}-title`}>Title</label>
+        <input class="input" id={`link-${key}-title`} name="title" type="text" value={v.title} maxlength={LINK_TITLE_MAX} placeholder="My YouTube" />
+      </div>
+      <div class="field">
+        <label for={`link-${key}-url`}>URL</label>
+        <input
+          class={`input${error ? " bad" : ""}`}
+          id={`link-${key}-url`}
+          name="url"
+          type="text"
+          inputmode="url"
+          value={v.url}
+          placeholder="https://"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck={false}
+          required
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={error ? errId : undefined}
+          // 入力エラーで出し直したページは上から始まるので、入力欄にスクロールして合わせる
+          autofocus={error ? true : undefined}
+        />
+        {error && (
+          <p class="t12 err-text" id={errId}>
+            {error}
+          </p>
+        )}
+      </div>
+      <div class="row" style="justify-content:flex-end;gap:8px">
+        <a class="btn sm" href={`/admin/profile${q}#links`} data-cancel>
+          Cancel
+        </a>
+        {/* Enter で送ると最初のボタン（Save）が押される */}
+        <button class="btn sm primary" name="action" value="save">
+          {l ? "Save" : "Add"}
+        </button>
+      </div>
+      {l && (
+        <div class="row" style="justify-content:space-between;gap:8px">
+          <button class="link-act" name="action" value={l.hidden ? "show" : "hide"} formnovalidate>
+            {l.hidden ? "Show on my page" : "Hide from my page"}
+          </button>
+          <button class="link-act" name="action" value="delete" formnovalidate style="color:#C62828">
+            Delete link
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+const LINKS_CSS = `
+.link-item{border-bottom:1px solid var(--line)}
+.link-edit{padding:4px 0 16px}
+.link-act{border:none;background:none;padding:8px 0;min-height:36px;font:inherit;font-size:13px;color:var(--sub);cursor:pointer}
+`;
+
+/** 行を押すと入力欄に切り替え、Cancel で元の値に戻して閉じる（ページは読み込み直さない）。開くのは一度に1つ */
+const LINKS_JS = `(function(){
+var boxes=[].slice.call(document.querySelectorAll('[data-link]'));
+function show(box,open){box.querySelectorAll('[data-view]').forEach(function(v){v.hidden=open});box.querySelector('[data-editor]').hidden=!open}
+function reset(box){box.querySelectorAll('[data-editor] input').forEach(function(i){i.value=i.defaultValue})}
+boxes.forEach(function(box){
+var inp=box.querySelector('[data-editor] input');
+box.querySelector('[data-edit]').addEventListener('click',function(e){e.preventDefault();boxes.forEach(function(b){if(b!==box&&!b.querySelector('[aria-invalid]')){reset(b);show(b,false)}});show(box,true);inp.focus()});
+box.querySelector('[data-cancel]').addEventListener('click',function(e){if(box.querySelector('[aria-invalid]'))return;e.preventDefault();reset(box);show(box,false)});
+});
+})();`;
+
+/** プロフィール編集の「Links」: 公開ページの上に出るボタンの一覧。追加も編集もこの場で開く入力欄で行い、矢印で並べ替え */
+export function LinksSection(props: { links: ProfileLink[]; from?: string; editing?: LinkEditing }) {
   const n = props.links.length;
   const q = fromQuery(props.from);
+  const editHref = (id: string) => `/admin/profile?edit=${id}${fromQuery(props.from, "&")}#links`;
+  const addOpen = props.editing?.id === "new";
   return (
     <div class="stack" id="links">
-      <div class="between" style="align-items:center;margin-bottom:4px">
-        <h2 class="h2">Links</h2>
-        <a class="btn sm" href={`/admin/links/new${q}`}>
-          Add link
-        </a>
+      <style dangerouslySetInnerHTML={{ __html: LINKS_CSS }} />
+      {/* 追加の入力欄は見出しのすぐ下に開く（足したリンクはいちばん上に入るので） */}
+      <div class="stack" data-link>
+        <div class="between" style="align-items:center;margin-bottom:4px">
+          <h2 class="h2">Links</h2>
+          <a class="btn sm" href={editHref("new")} data-edit data-view hidden={addOpen}>
+            Add link
+          </a>
+        </div>
+        <LinkEditor editing={props.editing} from={props.from} />
       </div>
       {n === 0 && (
         <p class="t14 sub" style="padding:10px 0;line-height:1.5">
           Add buttons for your YouTube, blog, shop or anything else. They show at the top of your page.
         </p>
       )}
-      {props.links.map((l, i) => (
-        <div class="row" style="gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">
-          <a href={`/admin/links/${l.id}${q}`} class="stack" style="flex:1;min-width:0;gap:2px;text-decoration:none;color:var(--ink);min-height:40px;justify-content:center">
-            <div style={`font-size:15px;font-weight:600;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap${l.hidden ? ";color:var(--sub)" : ""}`}>{l.title}</div>
-            <div class="t13 sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-              {l.hidden ? "Hidden · " : ""}
-              {shortHost(l.url)}
+      {props.links.map((l, i) => {
+        const open = props.editing?.id === l.id;
+        return (
+          <div class="link-item" id={`link-${l.id}`} data-link>
+            <div class="row" style="gap:10px;padding:10px 0" data-view hidden={open}>
+              <a href={editHref(l.id)} data-edit class="stack" style="flex:1;min-width:0;gap:2px;text-decoration:none;color:var(--ink);min-height:40px;justify-content:center">
+                <div style={`font-size:15px;font-weight:600;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap${l.hidden ? ";color:var(--sub)" : ""}`}>{l.title}</div>
+                <div class="t13 sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                  {l.hidden ? "Hidden · " : ""}
+                  {shortHost(l.url)}
+                </div>
+              </a>
+              {n > 1 && <MoveButtons action={`/admin/links/${l.id}/move${q}`} first={i === 0} last={i === n - 1} label={l.title} />}
             </div>
-          </a>
-          {n > 1 && <MoveButtons action={`/admin/links/${l.id}/move${q}`} first={i === 0} last={i === n - 1} label={l.title} />}
-        </div>
-      ))}
+            <LinkEditor link={l} editing={props.editing} from={props.from} />
+          </div>
+        );
+      })}
+      <script dangerouslySetInnerHTML={{ __html: LINKS_JS }} />
     </div>
-  );
-}
-
-/** リンクの追加・編集。題名とURLだけ。既存のリンクは隠す・削除もここで */
-export function LinkEditPage(props: {
-  link?: ProfileLink;
-  values?: { title: string; url: string };
-  error?: string;
-  /** プロフィール編集を開いたタブ。戻るとプロフィール編集に戻り、そこからさらに元のタブへ戻れる */
-  from?: string;
-}) {
-  const l = props.link;
-  const v = props.values ?? { title: l?.title ?? "", url: l?.url ?? "" };
-  const q = fromQuery(props.from);
-  const action = l ? `/admin/links/${l.id}${q}` : `/admin/links${q}`;
-  return (
-    <Layout title={`${l ? "Edit link" : "Add link"} · Creator Shoten`}>
-      <div class="frame">
-        <header class="row" style="height:56px;padding:0 12px 0 4px;border-bottom:1px solid var(--line);justify-content:space-between">
-          <a href={`/admin/profile${q}#links`} aria-label="Back" class="row" style="width:44px;height:44px;justify-content:center;color:var(--ink)">
-            <IconChevronLeft />
-          </a>
-          <h1 class="t15" style="font-weight:600">{l ? "Edit link" : "Add link"}</h1>
-          <span style="width:44px" aria-hidden="true" />
-        </header>
-        <main class="stack" style="padding:20px 20px 32px;gap:28px">
-          <form action={action} method="post" class="stack" style="gap:16px;margin:0">
-            <input type="hidden" name="action" value="save" />
-            <div class="field">
-              <label for="link-title">Title</label>
-              <input class="input" id="link-title" name="title" type="text" value={v.title} maxlength={LINK_TITLE_MAX} placeholder="My YouTube" required />
-            </div>
-            <div class="field">
-              <label for="link-url">URL</label>
-              <input
-                class={`input${props.error ? " bad" : ""}`}
-                id="link-url"
-                name="url"
-                type="text"
-                inputmode="url"
-                value={v.url}
-                placeholder="https://"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck={false}
-                required
-                aria-invalid={props.error ? "true" : undefined}
-                aria-describedby={props.error ? "link-url-err" : undefined}
-              />
-              {props.error && (
-                <p class="t12 err-text" id="link-url-err">
-                  {props.error}
-                </p>
-              )}
-            </div>
-            <button class="btn primary lg">{l ? "Save" : "Add"}</button>
-          </form>
-          {l && (
-            <div class="stack" style="gap:0">
-              <form action={action} method="post" style="margin:0" class="hair">
-                <input type="hidden" name="action" value={l.hidden ? "show" : "hide"} />
-                <button type="submit" class="kv" style="width:100%;border:none;border-bottom:1px solid var(--line);background:transparent;padding:0;color:var(--ink);cursor:pointer;font:inherit;font-size:14px">
-                  <span>{l.hidden ? "Show on my page" : "Hide from my page"}</span>
-                  <IconChevronRight />
-                </button>
-              </form>
-              <form action={action} method="post" style="margin:0">
-                <input type="hidden" name="action" value="delete" />
-                <button type="submit" class="kv" style="width:100%;border:none;border-bottom:1px solid var(--line);background:transparent;padding:0;color:#C62828;cursor:pointer;font:inherit;font-size:14px">
-                  <span>Delete link</span>
-                </button>
-              </form>
-            </div>
-          )}
-        </main>
-      </div>
-    </Layout>
   );
 }
 
