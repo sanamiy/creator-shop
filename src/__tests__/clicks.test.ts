@@ -104,7 +104,7 @@ describe("Insights", () => {
 
   it("まだクリックが無いときは0と案内だけ。収益の欄は出さない", async () => {
     const html = await (await t.req("/admin/earnings", { as: "inf1" })).text();
-    expect(html).toContain("Clicks · Last 30 days");
+    expect(html).toContain(">Last 30 days<");
     expect(html).toContain("the numbers show up here");
     expect(html).not.toContain('id="top-posts"');
     expect(html).not.toContain("Commission");
@@ -114,7 +114,7 @@ describe("Insights", () => {
   it("クリックがあれば順位を出し、期間を切り替えられる", async () => {
     await recordClick(t.env, "a");
     const html = await (await t.req("/admin/earnings?range=week", { as: "inf1" })).text();
-    expect(html).toContain("Clicks · Last 7 days");
+    expect(html).toContain(">Last 7 days<");
     expect(html).toContain('id="top-posts"');
     expect(html).toContain("春のリップ");
     expect(html).toContain("リップA");
