@@ -243,14 +243,11 @@ export function ContentPage(props: {
             href="/admin/review"
             id="review"
             class="row"
-            style="gap:12px;padding:14px 16px;border-radius:14px;background:var(--ink);color:var(--on-ink);text-decoration:none"
+            style="gap:12px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);color:var(--ink);text-decoration:none"
           >
-            <span style="width:28px;height:28px;flex-shrink:0;border-radius:50%;background:var(--bg);color:var(--ink);font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center">
-              {n}
-            </span>
             <span class="stack" style="flex:1;min-width:0;gap:2px">
               <span style="font-size:15px;font-weight:600">{n === 1 ? "1 new post from Instagram" : `${n} new posts from Instagram`}</span>
-              <span style="font-size:13px;opacity:.75">Check the products, then add to your page</span>
+              <span class="t13 sub">Check the products, then add to your page</span>
             </span>
             <IconChevronRight />
           </a>
