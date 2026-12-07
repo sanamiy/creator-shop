@@ -151,12 +151,15 @@ describe("公開ページ", () => {
     expect(link![2]).not.toContain("Instagram");
   });
 
-  it("管理画面の投稿一覧と確認待ちにも、Instagramのサムネイルを出す（商品の画像より優先）", async () => {
+  it("管理画面の確認待ちと投稿一覧にも、Instagramのサムネイルを出す（商品の画像より優先）", async () => {
     t.raw.prepare("UPDATE posts SET thumbnail_url='https://scontent.cdninstagram.com/p1.jpg' WHERE id='p1'").run();
-    const html = await (await t.req("/admin", { as: "inf1" })).text();
-    const imgs = html.match(/<img[^>]*src="https:\/\/scontent\.cdninstagram\.com\/p1\.jpg"[^>]*>/g) ?? [];
-    expect(imgs).toHaveLength(2);
-    for (const img of imgs) expect(img).toContain('referrerpolicy="no-referrer"');
+    const thumbs = (html: string) => html.match(/<img[^>]*src="https:\/\/scontent\.cdninstagram\.com\/p1\.jpg"[^>]*>/g) ?? [];
+    const review = thumbs(await (await t.req("/admin/review", { as: "inf1" })).text());
+    t.raw.prepare("UPDATE posts SET status='published' WHERE id='p1'").run();
+    const content = thumbs(await (await t.req("/admin", { as: "inf1" })).text());
+    expect(review).toHaveLength(1);
+    expect(content).toHaveLength(1);
+    for (const img of [...review, ...content]) expect(img).toContain('referrerpolicy="no-referrer"');
   });
 
   it("Amazonリンクを出すときは、規約で決まったアソシエイトの表示を入れる", async () => {
@@ -358,10 +361,11 @@ describe("通知をオンにする案内", () => {
     expect(html).not.toMatch(/>Home</);
     expect(html).not.toMatch(/href="\/admin\/website"[^>]*>Website</);
     expect(html.indexOf('id="review"')).toBeLessThan(html.indexOf('id="posts"'));
-    expect(html).toContain("/admin/posts/p1");
+    expect(html).toContain('href="/admin/review"');
+    expect(await (await t.req("/admin/review", { as: "inf1" })).text()).toContain("/admin/posts/p1");
     const insights = await (await t.req("/admin/earnings", { as: "inf1" })).text();
     expect(insights).toContain('class="stats"');
-    expect((await t.req("/admin/content?platform=tiktok", { as: "inf1" })).headers.get("location")).toBe("/admin?platform=tiktok");
+    expect((await t.req("/admin/content?platform=tiktok", { as: "inf1" })).headers.get("location")).toBe("/admin");
     const settings = await (await t.req("/admin/website", { as: "inf1" })).text();
     expect(settings).not.toContain("Your website");
     expect(settings).not.toContain("Add to bio");

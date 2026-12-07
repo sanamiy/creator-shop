@@ -1,14 +1,14 @@
 import type { Child } from "hono/jsx";
 import { guideUrl } from "./guide";
-import { IconChevronLeft, IconChevronRight, IconGear, IconPencil, IconPlay, IconTag } from "./icons";
+import { IconChevronLeft, IconChevronRight, IconGear, IconPencil, IconTag } from "./icons";
 import { Layout } from "./layout";
 import { RANGES, type ClickInsights, type Range } from "../lib/clicks";
 import { SOURCE_LABEL } from "../lib/sources";
 import { LegalLinks } from "./legal";
-import { IconPin, LinksSection, PinnedSection } from "./links";
-import type { PinnedPost, ProfileLink } from "../lib/links";
+import { IconPin, LinksSection, MoveButtons } from "./links";
+import type { ProfileLink } from "../lib/links";
 
-/** タブは「Content（ページに出す投稿とリンクの編集）」「Insights（数字）」「Connections（Instagram・Amazon・楽天）」の3つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
+/** タブは「Content（公開ページに載る投稿）」「Insights（数字）」「Connections（Instagram・Amazon・楽天）」の3つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
 export type Tab = "content" | "earnings" | "connections" | "website" | "profile";
 const TABS: { id: Tab; label: string; href: string }[] = [
   { id: "content", label: "Content", href: "/admin" },
@@ -162,47 +162,149 @@ export type ReviewItem = { id: string; first_sentence: string | null; candidates
 
 // ---------- 3. Content ----------
 
+/** Content に並べる投稿（公開ページと同じ順: 固定したものが上、そのあとは新しい順） */
 export type ContentPost = {
   id: string;
   first_sentence: string | null;
-  media_type: string;
   status: string;
   image_url: string | null;
-  permalink: string | null;
-  pin_order?: number | null;
+  pin_order: number | null;
+  /** 付けている商品リンクの数 */
+  products: number;
 };
-const BADGE: Record<string, string> = { published: "Live", needs_review: "Review", hidden: "Hidden", error: "Error", pending: "New" };
+const OFF_PAGE_LABEL: Record<string, string> = { hidden: "Hidden", error: "Error", pending: "Processing", needs_review: "To review" };
+/** 最初に見せる投稿の数。残りは「Show all」で開く */
+const POSTS_SHOWN = 8;
 
-/** ログインして最初に開く画面。上に確認待ちの投稿、その下にページに出ている投稿の一覧 */
+const productsLabel = (n: number) => (n === 0 ? "No product link" : n === 1 ? "1 product" : `${n} products`);
+
+function TopTag() {
+  return (
+    <span style="display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;line-height:1;padding:3px 5px;border-radius:4px;background:var(--ink);color:var(--on-ink);margin-right:6px;vertical-align:2px">
+      TOP
+    </span>
+  );
+}
+
+/** Posts の1行。固定した投稿には TOP と並べ替えの矢印 */
+function PostRow(props: { p: ContentPost; sub: string; move?: { first: boolean; last: boolean } }) {
+  const p = props.p;
+  return (
+    <div class="row" style="gap:12px;padding:10px 0;border-bottom:1px solid var(--line)">
+      <a href={`/admin/posts/${p.id}`} class="row" style="flex:1;min-width:0;gap:12px;text-decoration:none;color:var(--ink)">
+        <Thumb src={p.image_url} w={44} h={44} />
+        <div class="stack" style="min-width:0;gap:2px">
+          <div style="font-size:14px;font-weight:600;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">
+            {p.pin_order != null && props.move && <TopTag />}
+            {p.first_sentence || "(no caption)"}
+          </div>
+          <div class="t12 sub">{props.sub}</div>
+        </div>
+      </a>
+      {props.move && <MoveButtons action={`/admin/posts/${p.id}/move`} first={props.move.first} last={props.move.last} label={p.first_sentence || "post"} />}
+    </div>
+  );
+}
+
+/**
+ * ログインして最初に開く画面。公開ページに載るもの（プロフィールより下）を、ページと同じ順に並べる。
+ * 写真・名前・自己紹介・リンクのボタンは鉛筆（Edit profile）で編集する。
+ */
 export function ContentPage(props: {
   me: Me;
   flash?: string;
-  review: ReviewItem[];
+  /** 確認待ちの投稿の数（上のお知らせに出す） */
+  reviewCount: number;
   lastSyncedAt: string | null;
   syncError: string | null;
   /** 取り込み直後や確認待ちがあるとき。通知がまだオフなら、オンにするかを一度だけ尋ねる */
   askPush?: boolean;
+  /** ページに出ている投稿（ページと同じ順） */
   posts: ContentPost[];
-  /** 上に固定した投稿（上から順に） */
-  pinned?: PinnedPost[];
-  platform: string;
-  status: string;
+  /** ページに出ていない投稿（隠した・エラー・処理中） */
+  offPage: ContentPost[];
 }) {
-  const chip = (id: string, label: string) => (
-    <a class={`chip${props.platform === id ? " on" : ""}`} href={`/admin?platform=${id}#posts`} role="tab" aria-selected={props.platform === id}>
-      {label}
-    </a>
-  );
-  const showIg = props.platform === "all" || props.platform === "instagram";
+  const pinned = props.posts.filter((p) => p.pin_order != null);
+  const row = (p: ContentPost) => {
+    const i = pinned.indexOf(p);
+    const move = i >= 0 && pinned.length > 1 ? { first: i === 0, last: i === pinned.length - 1 } : i >= 0 ? { first: true, last: true } : undefined;
+    return <PostRow p={p} sub={productsLabel(p.products)} move={move} />;
+  };
+  // 固定したものは並べ替えるので、いつも全部見せる
+  const shown = Math.max(POSTS_SHOWN, pinned.length);
+  const n = props.reviewCount;
   return (
-    <Shell tab="content" me={props.me} title="Content" flash={props.flash} pad="20px 0 32px">
-      <div class="stack" style="padding:0 20px;gap:20px">
+    <Shell tab="content" me={props.me} title="Content" flash={props.flash} pad="20px 20px 32px">
+      <div class="stack" style="gap:28px">
         {props.syncError && <p class="notice err">Sync error: {props.syncError}</p>}
-        <div class="stack" style="gap:4px" id="review">
-          <h2 class="h2">To review</h2>
+        {n > 0 && (
+          <a
+            href="/admin/review"
+            id="review"
+            class="row"
+            style="gap:12px;padding:14px 16px;border-radius:14px;background:var(--ink);color:var(--on-ink);text-decoration:none"
+          >
+            <span class="stack" style="flex:1;min-width:0;gap:2px">
+              <span style="font-size:15px;font-weight:600">{n === 1 ? "1 new post from Instagram" : `${n} new posts from Instagram`}</span>
+              <span style="font-size:13px;opacity:.75">Check the products, then add to your page</span>
+            </span>
+            <IconChevronRight />
+          </a>
+        )}
+
+        <div class="stack" id="posts">
+          <div class="between" style="align-items:center;margin-bottom:4px">
+            <h2 class="h2">Posts</h2>
+            <span class="t13 sub">{props.posts.length} on your page</span>
+          </div>
+          {props.posts.length === 0 && (
+            <p class="t14 sub" style="padding:10px 0;line-height:1.5">
+              Nothing on your page yet. New Instagram posts show up here after you check them.
+            </p>
+          )}
+          {props.posts.slice(0, shown).map(row)}
+          {props.posts.length > shown && (
+            <details>
+              <summary class="t14" style="padding:12px 0;cursor:pointer;font-weight:600">Show all {props.posts.length}</summary>
+              {props.posts.slice(shown).map(row)}
+            </details>
+          )}
+          {props.offPage.length > 0 && (
+            <details id="off-page">
+              <summary class="t14 sub" style="padding:12px 0;cursor:pointer">Not on your page ({props.offPage.length})</summary>
+              {props.offPage.map((p) => (
+                <PostRow p={p} sub={OFF_PAGE_LABEL[p.status] ?? p.status} />
+              ))}
+            </details>
+          )}
+          <form action="/admin/sync" method="post" class="row" style="margin:12px 0 0;gap:12px;justify-content:space-between">
+            <span class="t12 sub" style="line-height:1.5">
+              New posts are checked when you open this page ({ago(props.lastSyncedAt).replace("synced", "last check")}).
+            </span>
+            <button class="btn sm" style="flex-shrink:0">Check now</button>
+          </form>
+        </div>
+      </div>
+      {props.askPush && <PushPrompt />}
+    </Shell>
+  );
+}
+
+/** 確認待ちの投稿の一覧（Content のお知らせから開く）。1件ずつ商品を確かめてページに出す */
+export function ReviewListPage(props: { review: ReviewItem[]; lastSyncedAt: string | null }) {
+  return (
+    <Layout title="New posts · Creator Shoten">
+      <div class="frame">
+        <header class="row" style="height:60px;padding:0 12px 0 4px;border-bottom:1px solid var(--line);gap:4px">
+          <a href="/admin" aria-label="Back" class="row" style="width:44px;height:44px;justify-content:center">
+            <IconChevronLeft />
+          </a>
+          <div style="font-size:16px;font-weight:600">New posts</div>
+        </header>
+        <main class="stack" style="padding:8px 20px 32px;gap:4px">
           {props.review.length === 0 && (
             <p class="t14 sub" style="padding:14px 0">
-              Nothing to review. New posts are checked when you open this page ({ago(props.lastSyncedAt).replace("synced", "last check")}).
+              Nothing to check. New posts are checked when you open Content ({ago(props.lastSyncedAt).replace("synced", "last check")}).
             </p>
           )}
           {props.review.map((r) => (
@@ -210,59 +312,16 @@ export function ContentPage(props: {
               <Thumb src={r.image_url} />
               <div class="stack" style="gap:4px;min-width:0">
                 <div class="title">{r.first_sentence || "(no caption)"}</div>
-                <div class="t13 sub">{r.candidates > 0 ? `New post · ${r.candidates} products to confirm` : "New post · no product found"}</div>
+                <div class="t13 sub">{r.candidates > 0 ? `${r.candidates} products to confirm` : "No product found"}</div>
               </div>
             </a>
           ))}
           <form action="/admin/sync" method="post" style="margin:16px 0 0">
             <button class="btn sm">Import posts</button>
           </form>
-        </div>
-        <PinnedSection posts={props.pinned ?? []} />
+        </main>
       </div>
-      <div class="chips" role="tablist" aria-label="Filter by platform" style="padding:0 20px" id="posts">
-        {chip("all", "All")}
-        {chip("instagram", "Instagram")}
-        {chip("tiktok", "TikTok")}
-        {chip("youtube", "YouTube")}
-      </div>
-      {showIg && props.posts.length > 0 ? (
-        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px">
-          {props.posts.map((p) => (
-            <a href={`/admin/posts/${p.id}`} style="aspect-ratio:4/5;position:relative;display:block;background:var(--panel);text-decoration:none;color:var(--ink);overflow:hidden">
-              {p.image_url ? (
-                <img src={p.image_url} alt="" loading="lazy" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:cover;display:block" />
-              ) : (
-                <div style="padding:10px;font-size:12px;line-height:1.4;font-weight:500;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden">
-                  {p.first_sentence || "(no caption)"}
-                </div>
-              )}
-              {p.pin_order != null && (
-                <span aria-label="Pinned" style="position:absolute;top:6px;left:6px;width:24px;height:24px;border-radius:50%;background:#FFFFFF;color:#111111;display:flex;align-items:center;justify-content:center">
-                  <IconPin size={14} />
-                </span>
-              )}
-              {p.media_type === "VIDEO" && (
-                <span style="position:absolute;top:8px;right:8px;color:#FFFFFF;filter:drop-shadow(0 0 1px rgba(0,0,0,.4))">
-                  <IconPlay />
-                </span>
-              )}
-              <span style="position:absolute;left:6px;bottom:6px;font-size:11px;font-weight:600;padding:3px 7px;border-radius:6px;background:#FFFFFF;color:#111111">
-                {BADGE[p.status] ?? p.status}
-              </span>
-            </a>
-          ))}
-        </div>
-      ) : (
-        <p class="t14 sub" style="padding:0 20px">
-          {showIg ? "No posts yet. Press Import posts to fetch your latest posts." : "This platform is coming soon."}
-        </p>
-      )}
-      <p class="t12 sub" style="padding:0 20px;line-height:1.5">
-        Photos and videos stay on Instagram. Tiles show the matched product image, or the first line of the caption.
-      </p>
-      {props.askPush && <PushPrompt />}
-    </Shell>
+    </Layout>
   );
 }
 
@@ -449,7 +508,7 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
         </div>
         <div>
           <div class="v">{props.counts.picks.toLocaleString()}</div>
-          <div class="l">Picks</div>
+          <div class="l">Products</div>
         </div>
       </div>
       {/* ここから下はすべて選んだ期間の数字 */}
