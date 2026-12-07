@@ -460,7 +460,38 @@ const RANGE_LABEL: Record<Range, { chip: string; title: string }> = {
 };
 const clicksText = (n: number) => `${n.toLocaleString()} ${n === 1 ? "click" : "clicks"}`;
 
-/** Insights: 数字を見るページ。投稿・公開中・商品リンクの数と、クリック数（合計・推移）、閲覧数とクリック率、訪問元、よく押された投稿と商品 */
+/** Insights の各まとまりの見出し。左に見出し、右にその数字が何か（期間・Views・Clicks）。下に線を引き、その下の行と同じ線でそろえる */
+function InsightsHead(props: { title: string; note: string }) {
+  return (
+    <div class="ins-head">
+      <h2 class="h2">{props.title}</h2>
+      <span class="t12 sub">{props.note}</span>
+    </div>
+  );
+}
+
+/** Insights の一覧の1行。訪問元・投稿・リンクで高さ・文字・右端の数字の位置をそろえる */
+function InsightsRow(props: { href?: string; lead?: Child; title: Child; sub?: Child; n: number }) {
+  const body = (
+    <>
+      {props.lead}
+      <div class="stack" style="gap:4px;flex:1;min-width:0">
+        <div class="ins-title">{props.title}</div>
+        {props.sub}
+      </div>
+      <div class="ins-num">{props.n.toLocaleString()}</div>
+    </>
+  );
+  return props.href ? (
+    <a class="ins-row" href={props.href}>
+      {body}
+    </a>
+  ) : (
+    <div class="ins-row">{body}</div>
+  );
+}
+
+/** Insights: 数字を見るページ。投稿・公開中・商品リンクの数と、期間の切り替え、クリック数（合計・推移）、閲覧数とクリック率、訪問元、よく押された投稿とリンク */
 export function EarningsPage(props: { me: Me; counts: { posts: number; live: number; picks: number }; clicks: ClickInsights }) {
   const k = props.clicks;
   const max = Math.max(0, ...k.bars.map((b) => b.clicks));
@@ -480,16 +511,17 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
           <div class="l">Products</div>
         </div>
       </div>
-      <div class="chips" role="tablist" aria-label="Period">
+      {/* ここから下はすべて選んだ期間の数字 */}
+      <div class="ins-range" role="tablist" aria-label="Period">
         {RANGES.map((r) => (
           <a class={`chip${k.range === r ? " on" : ""}`} href={`/admin/earnings?range=${r}`} role="tab" aria-selected={k.range === r}>
             {RANGE_LABEL[r].chip}
           </a>
         ))}
       </div>
-      <div class="stack" style="gap:16px" id="clicks">
-        <div class="stack" style="gap:6px">
-          <div class="t13 sub">Clicks · {RANGE_LABEL[k.range].title}</div>
+      <section class="stack" style="gap:16px" id="clicks">
+        <InsightsHead title="Clicks" note={RANGE_LABEL[k.range].title} />
+        <div class="stack" style="gap:4px">
           <h1 class="big">{k.total.toLocaleString()}</h1>
           {k.views > 0 && (
             <div class="t13 sub">
@@ -515,138 +547,233 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
         )}
         {!k.everSeen && <p class="t14 sub">When people visit your page or tap a product, the numbers show up here.</p>}
         {k.everSeen && k.total === 0 && k.views === 0 && <p class="t14 sub">No visits in this period.</p>}
-      </div>
+      </section>
       {k.sources.length > 0 && (
-        <div class="stack" id="sources">
-          <h2 class="h2" style="margin-bottom:4px">Where visitors came from</h2>
+        <section class="stack" id="sources">
+          <InsightsHead title="Where visitors came from" note="Views" />
           {k.sources.map((r) => (
-            <div class="kv" style="gap:12px;padding:10px 0">
-              <div class="stack" style="gap:6px;flex:1;min-width:0">
-                <div style="font-weight:500">{SOURCE_LABEL[r.source] ?? r.source}</div>
-                <div style="height:4px;border-radius:2px;background:var(--panel)">
-                  <div style={`height:4px;border-radius:2px;background:var(--ink);width:${Math.max(2, Math.round((r.views / k.views) * 100))}%`} />
+            <InsightsRow
+              title={SOURCE_LABEL[r.source] ?? r.source}
+              sub={
+                <div class="ins-meter">
+                  <span style={`width:${Math.max(2, Math.round((r.views / k.views) * 100))}%`} />
                 </div>
-              </div>
-              <div class="t14" style="font-weight:600;white-space:nowrap;min-width:40px;text-align:right">{r.views.toLocaleString()}</div>
-            </div>
+              }
+              n={r.views}
+            />
           ))}
-        </div>
+        </section>
       )}
       {k.topPosts.length > 0 && (
-        <div class="stack" id="top-posts">
-          <h2 class="h2" style="margin-bottom:4px">Top posts</h2>
+        <section class="stack" id="top-posts">
+          <InsightsHead title="Top posts" note="Clicks" />
           {k.topPosts.map((p) => (
-            <a class="list-row" href={`/admin/posts/${p.id}`}>
-              <Thumb src={p.image_url} w={48} h={48} />
-              <div class="title" style="flex:1;min-width:0">{p.first_sentence || "(no caption)"}</div>
-              <div class="t14" style="font-weight:600;white-space:nowrap">{p.clicks.toLocaleString()}</div>
-            </a>
+            <InsightsRow href={`/admin/posts/${p.id}`} lead={<Thumb src={p.image_url} w={40} h={40} />} title={p.first_sentence || "(no caption)"} n={p.clicks} />
           ))}
-        </div>
+        </section>
       )}
       {k.topProducts.length > 0 && (
-        <div class="stack" id="top-products">
-          <h2 class="h2" style="margin-bottom:4px">Top links</h2>
+        <section class="stack" id="top-products">
+          <InsightsHead title="Top links" note="Clicks" />
           {k.topProducts.map((p) => (
-            <div class="kv" style="gap:12px;padding:10px 0">
-              <div class="stack" style="gap:2px;min-width:0">
-                <div style="font-weight:500;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{p.title}</div>
-                <div class="t12 sub">{PROVIDER[p.provider] ?? p.provider}</div>
-              </div>
-              <div class="t14" style="font-weight:600;white-space:nowrap">{p.clicks.toLocaleString()}</div>
-            </div>
+            <InsightsRow title={p.title} sub={<div class="t12 sub">{PROVIDER[p.provider] ?? p.provider}</div>} n={p.clicks} />
           ))}
-        </div>
+        </section>
       )}
     </Shell>
   );
 }
 const PROVIDER: Record<string, string> = { rakuten: "Rakuten", amazon: "Amazon search", link: "Link" };
 
-// ---------- 7. Website ----------
+// ---------- 7. Connections ----------
 
-/** アフィリエイトIDの入力欄（Amazon・楽天で同じ形）。ラベルと「Find it」のリンク、入力欄、形が違うときだけエラー */
-function AffiliateField(props: { id: string; name: string; label: string; value: string; placeholder: string; error?: string; link: string }) {
-  const errId = `${props.id}-err`;
+type AffiliateProvider = "amazon" | "rakuten";
+
+/**
+ * 連携一覧の1行。3つとも同じ形: 左にサービス名、右にIDと接続状況、いちばん右に操作。
+ * 操作は、つながっていれば文字リンク（Disconnect・Edit）、まだなら小さいボタン（Connect・Add）
+ */
+function ConnectionRow(props: { name: string; value: string | null; action: Child; hideRight?: boolean }) {
   return (
-    <div class="field">
-      <div class="row" style="justify-content:space-between;gap:8px">
-        <label for={props.id}>{props.label}</label>
-        <a class="t12 sub" href={props.link} target="_blank" rel="noopener noreferrer">
-          Find it
-        </a>
+    <div class="conn-row">
+      <span class="conn-name">{props.name}</span>
+      <div class="conn-val" data-view hidden={props.hideRight}>
+        {props.value ? (
+          <>
+            <span class="conn-id">
+              {/* 楽天のIDは長いので、折り返すならドットのあとで */}
+              {props.value.split(/(?<=\.)/).map((part, i) => (
+                <>
+                  {i > 0 && <wbr />}
+                  {part}
+                </>
+              ))}
+            </span>
+            <span class="t12 sub row" style="gap:5px;justify-content:flex-end">
+              <span class="conn-dot" aria-hidden="true" />
+              Connected
+            </span>
+          </>
+        ) : (
+          <span class="t13 sub">Not connected</span>
+        )}
       </div>
-      <input
-        class={`input${props.error ? " bad" : ""}`}
-        id={props.id}
-        name={props.name}
-        type="text"
-        value={props.value}
-        placeholder={props.placeholder}
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck={false}
-        aria-invalid={props.error ? "true" : undefined}
-        aria-describedby={props.error ? errId : undefined}
-      />
-      {props.error && (
-        <p class="t12 err-text" id={errId}>
-          {props.error}
-        </p>
-      )}
+      <div class="conn-act" data-view hidden={props.hideRight}>
+        {props.action}
+      </div>
     </div>
   );
 }
 
-/** 連携一覧（Connections タブ）: Instagram・Amazon・楽天を1行ずつ。Amazon・楽天はここでIDを入れる */
+/**
+ * Amazon・楽天の行。ふだんは保存済みのIDを読むだけで、Edit（未設定なら Add）で入力欄に切り替えて保存する。
+ * JSがなくても ?edit=amazon で開ける。入力エラーのときは開いたまま、打った内容とエラーを出す
+ */
+function AffiliateRow(props: {
+  provider: AffiliateProvider;
+  name: string;
+  field: string;
+  saved: string;
+  value: string;
+  placeholder: string;
+  error?: string;
+  open: boolean;
+}) {
+  const id = `${props.provider}-id`;
+  const errId = `${id}-err`;
+  const editHref = `/admin/connections?edit=${props.provider}#${props.provider}`;
+  return (
+    <div class="conn" id={props.provider} data-conn>
+      <ConnectionRow
+        name={props.name}
+        value={props.saved || null}
+        hideRight={props.open}
+        action={
+          props.saved ? (
+            <a class="t13 sub" href={editHref} data-edit>
+              Edit
+            </a>
+          ) : (
+            <a class="btn sm" href={editHref} data-edit>
+              Add
+            </a>
+          )
+        }
+      />
+      <form action="/admin/affiliate" method="post" class="stack conn-edit" style="gap:10px;margin:0" data-editor hidden={!props.open}>
+        <div class="row" style="justify-content:space-between;gap:8px">
+          <label class="t13 sub" for={id}>
+            {props.provider === "amazon" ? "Tracking ID" : "Affiliate ID"}
+          </label>
+          <a class="t12 sub" href={guideUrl(`${props.provider}-id`)} target="_blank" rel="noopener noreferrer">
+            Find it
+          </a>
+        </div>
+        <input
+          class={`input${props.error ? " bad" : ""}`}
+          id={id}
+          name={props.field}
+          type="text"
+          value={props.value}
+          placeholder={props.placeholder}
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck={false}
+          aria-invalid={props.error ? "true" : undefined}
+          aria-describedby={props.error ? errId : undefined}
+        />
+        {props.error && (
+          <p class="t12 err-text" id={errId}>
+            {props.error}
+          </p>
+        )}
+        <div class="row" style="justify-content:flex-end;gap:8px">
+          <a class="btn sm" href="/admin/connections" data-cancel>
+            Cancel
+          </a>
+          <button class="btn sm primary">Save</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+const CONN_CSS = `
+.conn{border-bottom:1px solid var(--line)}
+.conn-row{display:grid;grid-template-columns:84px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:64px;padding:10px 0}
+.conn-name{font-size:15px;font-weight:500}
+.conn-val{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right;min-width:0}
+.conn-id{font-size:14px;font-weight:500;overflow-wrap:anywhere;line-height:1.35}
+.conn-dot{width:6px;height:6px;border-radius:50%;background:var(--ink);display:inline-block}
+.conn-act{min-width:84px;display:flex;justify-content:flex-end}
+.conn-edit{padding:0 0 16px}
+`;
+
+/** Edit で入力欄を開き、Cancel で元の値に戻して閉じる（ページは読み込み直さない） */
+const CONN_JS = `document.querySelectorAll('[data-conn]').forEach(function(box){
+var ed=box.querySelector('[data-editor]'),inp=ed.querySelector('input');
+function show(open){box.querySelectorAll('[data-view]').forEach(function(v){v.hidden=open});ed.hidden=!open}
+box.querySelector('[data-edit]').addEventListener('click',function(e){e.preventDefault();show(true);inp.focus();var n=inp.value.length;inp.setSelectionRange(n,n)});
+box.querySelector('[data-cancel]').addEventListener('click',function(e){if(inp.getAttribute('aria-invalid'))return;e.preventDefault();inp.value=inp.defaultValue;show(false)});
+});`;
+
+/** 連携一覧（Connections タブ）: Instagram・Amazon・楽天を同じ形の行で並べる。Amazon・楽天のIDはここで編集する */
 export function ConnectionsPage(props: {
   me: Me;
   igUsername: string | null;
-  /** 入力欄に出す値（入力エラーのときは打った内容） */
+  /** 保存済みのID */
   affiliate: { amazon: string; rakuten: string };
+  /** 入力欄に出す値（入力エラーのときは打った内容）。なければ保存済みのID */
+  draft?: { amazon?: string; rakuten?: string };
   errors?: { amazon?: string; rakuten?: string };
+  /** 最初から入力欄を開いておく行 */
+  editing?: string;
   flash?: string;
 }) {
+  const open = (p: AffiliateProvider) => props.editing === p || Boolean(props.errors?.[p]);
   return (
-    <Shell tab="connections" me={props.me} title="Connections" flash={props.flash} pad="20px 20px 32px">
-      <div class="stack" style="gap:8px">
-        <div class="kv hair" style="gap:16px;min-height:56px">
-          <div class="stack" style="gap:2px">
-            <span style="font-weight:500">Instagram</span>
-            <span class="t13 sub">{props.igUsername ? `@${props.igUsername}` : "Not connected"}</span>
-          </div>
-          {props.igUsername ? (
-            <a class="t13 sub" href="/admin/account">
-              Disconnect
-            </a>
-          ) : (
-            <a class="btn sm" href="/admin/connect">
-              Connect
-            </a>
-          )}
+    <Shell tab="connections" me={props.me} title="Connections" flash={props.flash} pad="8px 20px 32px">
+      <style dangerouslySetInnerHTML={{ __html: CONN_CSS }} />
+      <div class="stack">
+        <div class="conn">
+          <ConnectionRow
+            name="Instagram"
+            value={props.igUsername ? `@${props.igUsername}` : null}
+            action={
+              props.igUsername ? (
+                <a class="t13 sub" href="/admin/account">
+                  Disconnect
+                </a>
+              ) : (
+                <a class="btn sm" href="/admin/connect">
+                  Connect
+                </a>
+              )
+            }
+          />
         </div>
-      </div>
-      <form action="/admin/affiliate" method="post" class="stack" style="gap:16px;margin:0" id="affiliate">
-        <AffiliateField
-          id="amazon-id"
-          name="amazonTrackingId"
-          label="Amazon"
-          value={props.affiliate.amazon}
+        <AffiliateRow
+          provider="amazon"
+          name="Amazon"
+          field="amazonTrackingId"
+          saved={props.affiliate.amazon}
+          value={props.draft?.amazon ?? props.affiliate.amazon}
           placeholder="yourname-22"
           error={props.errors?.amazon}
-          link={guideUrl("amazon-id")}
+          open={open("amazon")}
         />
-        <AffiliateField
-          id="rakuten-id"
-          name="rakutenAffiliateId"
-          label="Rakuten"
-          value={props.affiliate.rakuten}
+        <AffiliateRow
+          provider="rakuten"
+          name="Rakuten"
+          field="rakutenAffiliateId"
+          saved={props.affiliate.rakuten}
+          value={props.draft?.rakuten ?? props.affiliate.rakuten}
           placeholder="0ea62065.34400275.0ea62066.204f04c0"
           error={props.errors?.rakuten}
-          link={guideUrl("rakuten-id")}
+          open={open("rakuten")}
         />
-        <button class="btn primary lg">Save</button>
-      </form>
+      </div>
+      <script dangerouslySetInnerHTML={{ __html: CONN_JS }} />
     </Shell>
   );
 }

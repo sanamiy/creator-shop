@@ -50,6 +50,16 @@ h1,h2,p{margin:0}
 .bar:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:4px 8px;border-radius:6px;background:var(--ink);color:var(--on-ink);font-size:12px;z-index:5;pointer-events:none}
 .bar:nth-child(-n+4):hover::after{left:0;transform:none}.bar:nth-last-child(-n+4):hover::after{left:auto;right:0;transform:none}
 .big{font-size:40px;font-weight:700;letter-spacing:-0.03em}
+.big{line-height:1.1}
+.ins-range{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ins-range .chip{justify-content:center}
+.ins-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.ins-row{display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;text-decoration:none;color:var(--ink)}
+.ins-title{font-weight:500;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ins-num{min-width:44px;text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ins-row .thumb{border-radius:6px}
+.ins-meter{height:4px;border-radius:2px;background:var(--panel)}
+.ins-meter>span{display:block;height:4px;border-radius:2px;background:var(--ink)}
 .field{display:flex;flex-direction:column;gap:6px}
 .field label{font-size:13px;color:var(--sub)}
 .input{min-height:46px;padding:0 14px;border-radius:10px;border:1px solid var(--input);font:400 15px Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);width:100%}
