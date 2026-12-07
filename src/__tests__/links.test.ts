@@ -177,7 +177,7 @@ describe("投稿を上に固定", () => {
 
   it("固定した投稿がいちばん上に出て、そのあとは新しい順のまま", async () => {
     expect(order(await (await t.req("/inf1_handle")).text())).toEqual(["new", "mid", "old"]);
-    expect((await t.post("/admin/posts/old", { action: "pin" })).headers.get("location")).toBe("/admin#pinned");
+    expect((await t.post("/admin/posts/old", { action: "pin" })).headers.get("location")).toBe("/admin#posts");
     expect(order(await (await t.req("/inf1_handle")).text())).toEqual(["old", "new", "mid"]);
 
     // 新しく固定したものは固定の中でいちばん上。矢印で入れ替えられる
@@ -187,8 +187,9 @@ describe("投稿を上に固定", () => {
     expect(order(await (await t.req("/inf1_handle")).text())).toEqual(["old", "mid", "new"]);
 
     const admin = await (await t.req("/admin", { as: "inf1" })).text();
-    expect(admin).toContain('id="pinned"');
-    expect(admin).toContain('aria-label="Pinned"');
+    // Content の Posts も公開ページと同じ順で、固定したものに TOP が付く
+    expect([...admin.matchAll(/href="\/admin\/posts\/(\w+)"/g)].map((m) => m[1])).toEqual(["old", "mid", "new"]);
+    expect(admin.match(/>TOP</g)).toHaveLength(2);
     expect(await (await t.req("/admin/posts/old", { as: "inf1" })).text()).toContain("Unpin");
 
     await t.post("/admin/posts/old", { action: "unpin" });
@@ -202,11 +203,44 @@ describe("投稿を上に固定", () => {
     expect(await (await t.req("/admin", { as: "inf1" })).text()).toContain("Not on your page");
   });
 
-  it("固定がなければ Pinned の欄は出さない。他人の投稿は固定できない", async () => {
-    expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain('id="pinned"');
+  it("隠した固定の投稿は、矢印の入れ替えでは飛ばす", async () => {
+    for (const id of ["old", "mid", "new"]) await t.post(`/admin/posts/${id}`, { action: "pin" });
+    await t.post("/admin/posts/mid", { action: "hide" });
+    // ページ上は new, old。old を上げると old, new になる（隠した mid をはさんで空振りしない）
+    await t.post("/admin/posts/old/move", { dir: "up" });
+    expect(order(await (await t.req("/inf1_handle")).text())).toEqual(["old", "new"]);
+  });
+
+  it("固定がなければ TOP は出さない。他人の投稿は固定できない", async () => {
+    expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain(">TOP<");
     seedPost(t.raw, "theirs", "inf2", "published");
     expect((await t.post("/admin/posts/theirs", { action: "pin" })).status).toBe(404);
     await t.post("/admin/posts/theirs/move", { dir: "up" });
     expect(t.raw.prepare("SELECT pin_order FROM posts WHERE id = 'theirs'").get()).toEqual({ pin_order: null });
+  });
+});
+
+describe("Content の確認待ち", () => {
+  it("商品は投稿の下にだけ出し、別の商品グリッド（Picks）は出さない", async () => {
+    seedPost(t.raw, "p", "inf1", "published");
+    t.raw
+      .prepare("INSERT INTO post_products (id, post_id, provider, title, product_url, affiliate_url, selected, rank) VALUES ('r1','p','rakuten','ケトル','https://r.example.com','https://r.example.com/a',1,1)")
+      .run();
+    const html = await (await t.req("/inf1_handle")).text();
+    expect(html.match(/href="https:\/\/r\.example\.com\/a"/g)).toHaveLength(1);
+    expect(html).not.toContain('id="picks"');
+    expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain("Picks");
+  });
+
+
+  it("確認して公開すると、まだ確認待ちがあれば一覧に戻る", async () => {
+    seedPost(t.raw, "a", "inf1", "needs_review");
+    seedPost(t.raw, "b", "inf1", "needs_review");
+    expect(await (await t.req("/admin", { as: "inf1" })).text()).toContain("2 new posts from Instagram");
+    expect((await t.post("/admin/posts/a", { action: "publish" })).headers.get("location")).toBe("/admin/review");
+    expect((await t.post("/admin/posts/b", { action: "hide" })).headers.get("location")).toBe("/admin");
+    const admin = await (await t.req("/admin", { as: "inf1" })).text();
+    expect(admin).not.toContain('href="/admin/review"');
+    expect(admin).toContain("Not on your page (1)");
   });
 });

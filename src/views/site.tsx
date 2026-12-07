@@ -105,8 +105,6 @@ const VIEW_JS = `(function(){var h=document.currentScript.dataset.h,u=new URL(lo
 export function ProfilePage(props: { influencer: ProfileInfluencer; posts: ProfilePost[]; url: string; amazonAssociate?: boolean; links?: ProfileLink[] }) {
   const inf = props.influencer;
   const name = inf.display_name || inf.handle;
-  // Picks は個別の商品だけ（Amazonの検索リンクは画像も価格も無いので投稿の下にだけ出す）
-  const picks = props.posts.flatMap((p) => p.products).filter((p) => p.provider !== "amazon");
   return (
     <Layout title={`${name} · Creator Shoten`} description={inf.bio ?? `${name}のおすすめ`} theme={inf.theme}>
       <div class="frame">
@@ -150,28 +148,6 @@ export function ProfilePage(props: { influencer: ProfileInfluencer; posts: Profi
             </article>
           ))}
         </div>
-
-        {picks.length > 0 && (
-          <div class="stack" id="picks" style="margin-top:40px;padding:28px 20px;background:var(--panel);gap:16px">
-            <div class="between">
-              <h2 style="font-size:20px;font-weight:700;letter-spacing:-0.02em">Picks</h2>
-              <span class="t13" style="color:var(--body)">{picks.length} items</span>
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
-              {picks.slice(0, 12).map((p) => (
-                <a href={p.affiliate_url} data-click={p.id} target="_blank" rel="sponsored noopener" class="stack" style="gap:6px;text-decoration:none;color:var(--ink)">
-                  {p.image_url ? (
-                    <img src={p.image_url} alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--bg)" />
-                  ) : (
-                    <div style="width:100%;aspect-ratio:1;background:var(--bg)" />
-                  )}
-                  <div style="font-size:13px;font-weight:600;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">{p.title}</div>
-                  <div class="t12 sub">{yen(p.price)}</div>
-                </a>
-              ))}
-            </div>
-          </div>
-        )}
 
         <footer class="stack t12 sub" style="margin-top:auto;padding:24px 20px 32px;gap:8px;line-height:1.5">
           <div>このページの商品リンクには広告（アフィリエイトリンク）が含まれます。リンクから購入されると、{name}に紹介料が支払われることがあります。</div>

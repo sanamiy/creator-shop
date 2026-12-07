@@ -84,8 +84,6 @@ export async function moveLink(env: Bindings, influencerId: string, id: string, 
 
 // ---------- 投稿の固定 ----------
 
-export type PinnedPost = { id: string; first_sentence: string | null; status: string; image_url: string | null };
-
 /** 固定した投稿（上から順に）。非公開にしたものも、ここでは並びを保つために含める */
 export async function pinnedPostIds(env: Bindings, influencerId: string) {
   const { results } = await env.DB.prepare("SELECT id FROM posts WHERE influencer_id = ?1 AND pin_order IS NOT NULL ORDER BY pin_order, posted_at DESC")
@@ -109,8 +107,15 @@ export async function unpinPost(env: Bindings, influencerId: string, postId: str
   await env.DB.prepare("UPDATE posts SET pin_order = NULL WHERE id = ?1 AND influencer_id = ?2").bind(postId, influencerId).run();
 }
 
+/** 固定した投稿を1つ上か下へ。ページに出ているもの同士で入れ替え、隠したものは後ろに回す */
 export async function movePinnedPost(env: Bindings, influencerId: string, postId: string, dir: -1 | 1) {
-  const ids = await pinnedPostIds(env, influencerId);
-  const next = moved(ids, postId, dir);
-  if (next !== ids) await writePinOrder(env, influencerId, next);
+  const { results } = await env.DB.prepare(
+    "SELECT id, status FROM posts WHERE influencer_id = ?1 AND pin_order IS NOT NULL ORDER BY pin_order, posted_at DESC",
+  )
+    .bind(influencerId)
+    .all<{ id: string; status: string }>();
+  const live = results.filter((r) => r.status === "published").map((r) => r.id);
+  const next = moved(live, postId, dir);
+  if (next === live) return;
+  await writePinOrder(env, influencerId, [...next, ...results.filter((r) => r.status !== "published").map((r) => r.id)]);
 }
