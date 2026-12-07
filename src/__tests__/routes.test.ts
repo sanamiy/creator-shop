@@ -266,6 +266,31 @@ describe("アフィリエイトID（Amazon・楽天）", () => {
     expect(t.raw.prepare("SELECT credentials FROM affiliate_accounts WHERE provider='rakuten' AND influencer_id='inf1'").get()).toEqual({ credentials: JSON.stringify({ affiliateId: "own-inf1" }) });
   });
 
+  it("IDはふだん読むだけで、Edit で入力欄を開く。行ごとに保存し、もう片方は変えない", async () => {
+    await save({ amazonTrackingId: "mytag-22" });
+    const html = await (await t.req("/admin/connections", { as: "inf1" })).text();
+    // 3つとも同じ行の形で、右にIDと接続状況
+    expect(html.match(/class="conn-row"/g)).toHaveLength(3);
+    expect(html).toMatch(/class="conn-id">mytag-22</);
+    expect(html).toMatch(/class="conn-id">own-inf1</);
+    expect(html).toContain('href="/admin/connections?edit=amazon#amazon"');
+    expect(html.match(/data-editor="true" hidden=""/g)).toHaveLength(2);
+    // ?edit=amazon なら Amazon の入力欄だけ開いている
+    const editing = await (await t.req("/admin/connections?edit=amazon", { as: "inf1" })).text();
+    expect(editing.match(/data-editor="true" hidden=""/g)).toHaveLength(1);
+    // 楽天だけ保存しても Amazon は残る
+    const res = await save({ rakutenAffiliateId: "0ea62065.34400275.0ea62066.204f04c0" });
+    expect(res.headers.get("location")).toBe("/admin/connections?saved=1");
+    expect(count()).toEqual({ n: 1 });
+    // 形が違えば、その行を開いたまま打った内容を残す
+    const bad = await save({ amazonTrackingId: "nope" });
+    expect(bad.status).toBe(400);
+    const badHtml = await bad.text();
+    expect(badHtml).toContain('value="nope"');
+    expect(badHtml).toMatch(/class="conn-id">mytag-22</);
+    expect(badHtml.match(/data-editor="true" hidden=""/g)).toHaveLength(1);
+  });
+
   it("空にすると消える", async () => {
     await save({ amazonTrackingId: "mytag-22" });
     await save({ amazonTrackingId: "" });

@@ -51,14 +51,18 @@ function MoveButtons(props: { action: string; first: boolean; last: boolean; lab
   );
 }
 
-/** Content タブの「Links」: 公開ページの上に出るボタンの一覧。行を押すと編集、矢印で並べ替え */
-export function LinksSection(props: { links: ProfileLink[] }) {
+/** リンクの画面から戻る先や、開いたタブ（?from=）を引き継ぐための末尾 */
+export const fromQuery = (from?: string) => (from ? `?from=${encodeURIComponent(from)}` : "");
+
+/** プロフィール編集の「Links」: 公開ページの上に出るボタンの一覧。行を押すと編集、矢印で並べ替え */
+export function LinksSection(props: { links: ProfileLink[]; from?: string }) {
   const n = props.links.length;
+  const q = fromQuery(props.from);
   return (
     <div class="stack" id="links">
       <div class="between" style="align-items:center;margin-bottom:4px">
         <h2 class="h2">Links</h2>
-        <a class="btn sm" href="/admin/links/new">
+        <a class="btn sm" href={`/admin/links/new${q}`}>
           Add link
         </a>
       </div>
@@ -69,14 +73,14 @@ export function LinksSection(props: { links: ProfileLink[] }) {
       )}
       {props.links.map((l, i) => (
         <div class="row" style="gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">
-          <a href={`/admin/links/${l.id}`} class="stack" style="flex:1;min-width:0;gap:2px;text-decoration:none;color:var(--ink);min-height:40px;justify-content:center">
+          <a href={`/admin/links/${l.id}${q}`} class="stack" style="flex:1;min-width:0;gap:2px;text-decoration:none;color:var(--ink);min-height:40px;justify-content:center">
             <div style={`font-size:15px;font-weight:600;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap${l.hidden ? ";color:var(--sub)" : ""}`}>{l.title}</div>
             <div class="t13 sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
               {l.hidden ? "Hidden · " : ""}
               {shortHost(l.url)}
             </div>
           </a>
-          {n > 1 && <MoveButtons action={`/admin/links/${l.id}/move`} first={i === 0} last={i === n - 1} label={l.title} />}
+          {n > 1 && <MoveButtons action={`/admin/links/${l.id}/move${q}`} first={i === 0} last={i === n - 1} label={l.title} />}
         </div>
       ))}
     </div>
@@ -119,15 +123,18 @@ export function LinkEditPage(props: {
   link?: ProfileLink;
   values?: { title: string; url: string };
   error?: string;
+  /** プロフィール編集を開いたタブ。戻るとプロフィール編集に戻り、そこからさらに元のタブへ戻れる */
+  from?: string;
 }) {
   const l = props.link;
   const v = props.values ?? { title: l?.title ?? "", url: l?.url ?? "" };
-  const action = l ? `/admin/links/${l.id}` : "/admin/links";
+  const q = fromQuery(props.from);
+  const action = l ? `/admin/links/${l.id}${q}` : `/admin/links${q}`;
   return (
     <Layout title={`${l ? "Edit link" : "Add link"} · Creator Shoten`}>
       <div class="frame">
         <header class="row" style="height:56px;padding:0 12px 0 4px;border-bottom:1px solid var(--line);justify-content:space-between">
-          <a href="/admin#links" aria-label="Back" class="row" style="width:44px;height:44px;justify-content:center;color:var(--ink)">
+          <a href={`/admin/profile${q}#links`} aria-label="Back" class="row" style="width:44px;height:44px;justify-content:center;color:var(--ink)">
             <IconChevronLeft />
           </a>
           <h1 class="t15" style="font-weight:600">{l ? "Edit link" : "Add link"}</h1>

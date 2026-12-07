@@ -211,7 +211,7 @@ app.get("/admin", async (c) => {
   // 開かれたときに新着を確認（5分に1回まで。裏で動かし、見つかれば通知が届く）
   c.executionCtx.waitUntil(checkForNewPosts(c.env, me.id));
   const platform = c.req.query("platform") ?? "all";
-  const [ig, review, posts, links, pinned] = await Promise.all([
+  const [ig, review, posts, pinned] = await Promise.all([
     igAccount(c, me.id),
     c.env.DB.prepare(
       `SELECT id, first_sentence, ${POST_IMAGE_SQL} AS image_url,
@@ -226,7 +226,6 @@ app.get("/admin", async (c) => {
     )
       .bind(me.id)
       .all<ContentPost>(),
-    listLinks(c.env, me.id),
     c.env.DB.prepare(
       `SELECT id, first_sentence, status, ${POST_IMAGE_SQL} AS image_url
        FROM posts WHERE influencer_id = ?1 AND pin_order IS NOT NULL ORDER BY pin_order, posted_at DESC`,
@@ -240,10 +239,9 @@ app.get("/admin", async (c) => {
       review={review.results}
       lastSyncedAt={ig?.last_synced_at ?? null}
       syncError={ig?.last_sync_error ?? null}
-      flash={c.req.query("synced") ? "Import finished." : LINK_FLASH[c.req.query("link") ?? ""]}
+      flash={c.req.query("synced") ? "Import finished." : undefined}
       askPush={!!c.req.query("synced") || review.results.length > 0}
       posts={posts.results}
-      links={links}
       pinned={pinned.results}
       platform={platform}
       status="all"
@@ -251,7 +249,6 @@ app.get("/admin", async (c) => {
   );
 });
 
-const LINK_FLASH: Record<string, string> = { added: "Link added", saved: "Saved", deleted: "Link deleted" };
 
 app.post("/admin/sync", async (c) => {
   const s = await getSession(c);
@@ -367,21 +364,37 @@ function readLinkForm(form: FormData) {
   return { url, title, values: { title: rawTitle, url: rawUrl } };
 }
 
+/** リンクの画面はプロフィール編集から開く。開いたタブ（?from=）は知っているものだけ引き継ぐ */
+const linkFrom = (c: Context) => {
+  const from = c.req.query("from") ?? "";
+  return Object.hasOwn(BACK, from) ? from : undefined;
+};
+const LINK_FLASH: Record<string, string> = { added: "Link added", saved: "Saved", deleted: "Link deleted" };
+/** リンクを変えたあとはプロフィール編集の Links に戻る */
+const toProfileLinks = (from: string | undefined, done?: keyof typeof LINK_FLASH) => {
+  const q = new URLSearchParams();
+  if (done) q.set("link", done);
+  if (from) q.set("from", from);
+  const qs = q.toString();
+  return `/admin/profile${qs ? `?${qs}` : ""}#links`;
+};
+
 app.get("/admin/links/new", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
-  return c.html(<LinkEditPage />);
+  return c.html(<LinkEditPage from={linkFrom(c)} />);
 });
 
 app.post("/admin/links", async (c) => {
   const s = await getSession(c);
   if (!s) return toConnect(c);
+  const from = linkFrom(c);
   const f = readLinkForm(await c.req.formData());
-  if (!f.url) return c.html(<LinkEditPage values={f.values} error={URL_ERROR} />, 400);
+  if (!f.url) return c.html(<LinkEditPage values={f.values} error={URL_ERROR} from={from} />, 400);
   const count = (await listLinks(c.env, s.influencerId)).length;
-  if (count >= MAX_LINKS) return c.html(<LinkEditPage values={f.values} error={`You can add up to ${MAX_LINKS} links.`} />, 400);
+  if (count >= MAX_LINKS) return c.html(<LinkEditPage values={f.values} error={`You can add up to ${MAX_LINKS} links.`} from={from} />, 400);
   await addLink(c.env, s.influencerId, f.title, f.url);
-  return c.redirect("/admin?link=added#links", 303);
+  return c.redirect(toProfileLinks(from, "added"), 303);
 });
 
 app.get("/admin/links/:id", async (c) => {
@@ -389,7 +402,7 @@ app.get("/admin/links/:id", async (c) => {
   if (!me) return toConnect(c);
   const link = await getLink(c.env, me.id, c.req.param("id"));
   if (!link) return c.notFound();
-  return c.html(<LinkEditPage link={link} />);
+  return c.html(<LinkEditPage link={link} from={linkFrom(c)} />);
 });
 
 /** リンクの保存・隠す・表示・削除（action で切り替え） */
@@ -398,22 +411,23 @@ app.post("/admin/links/:id", async (c) => {
   if (!s) return toConnect(c);
   const link = await getLink(c.env, s.influencerId, c.req.param("id"));
   if (!link) return c.notFound();
+  const from = linkFrom(c);
   const form = await c.req.formData();
   const action = String(form.get("action") ?? "save");
   const db = c.env.DB;
   const where = "WHERE id = ?2 AND influencer_id = ?3";
   if (action === "delete") {
     await db.prepare(`DELETE FROM profile_links WHERE id = ?1 AND influencer_id = ?2`).bind(link.id, s.influencerId).run();
-    return c.redirect("/admin?link=deleted#links", 303);
+    return c.redirect(toProfileLinks(from, "deleted"), 303);
   }
   if (action === "hide" || action === "show") {
     await db.prepare(`UPDATE profile_links SET hidden = ?1 ${where}`).bind(action === "hide" ? 1 : 0, link.id, s.influencerId).run();
-    return c.redirect("/admin#links", 303);
+    return c.redirect(toProfileLinks(from), 303);
   }
   const f = readLinkForm(form);
-  if (!f.url) return c.html(<LinkEditPage link={link} values={f.values} error={URL_ERROR} />, 400);
+  if (!f.url) return c.html(<LinkEditPage link={link} values={f.values} error={URL_ERROR} from={from} />, 400);
   await db.prepare(`UPDATE profile_links SET title = ?1, url = ?4 ${where}`).bind(f.title, link.id, s.influencerId, f.url).run();
-  return c.redirect("/admin?link=saved#links", 303);
+  return c.redirect(toProfileLinks(from, "saved"), 303);
 });
 
 app.post("/admin/links/:id/move", async (c) => {
@@ -421,7 +435,7 @@ app.post("/admin/links/:id/move", async (c) => {
   if (!s) return toConnect(c);
   const form = await c.req.formData();
   await moveLink(c.env, s.influencerId, c.req.param("id"), form.get("dir") === "up" ? -1 : 1);
-  return c.redirect("/admin#links", 303);
+  return c.redirect(toProfileLinks(linkFrom(c)), 303);
 });
 
 app.get("/admin/earnings", async (c) => {
@@ -449,16 +463,19 @@ app.get("/admin/connections", async (c) => {
       me={me}
       igUsername={ig?.username ?? null}
       affiliate={{ amazon: aff.amazon, rakuten: aff.rakuten }}
+      editing={c.req.query("edit")}
       flash={c.req.query("saved") ? "Saved" : undefined}
     />,
   );
 });
 
-// プロフィール編集（鉛筆から）: 名前・自己紹介・テーマ
+// プロフィール編集（鉛筆から）: 名前・自己紹介・テーマと、公開ページの上に出すリンク
 app.get("/admin/profile", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
-  return c.html(<ProfileEditPage me={me} from={c.req.query("from")} flash={c.req.query("saved") ? "Saved" : undefined} />);
+  const links = await listLinks(c.env, me.id);
+  const flash = c.req.query("saved") ? "Saved" : LINK_FLASH[c.req.query("link") ?? ""];
+  return c.html(<ProfileEditPage me={me} links={links} from={c.req.query("from")} flash={flash} />);
 });
 
 app.post("/admin/profile", async (c) => {
@@ -481,10 +498,11 @@ app.post("/admin/affiliate", async (c) => {
   if (!s) return toConnect(c);
   const form = await c.req.formData();
   const text = (k: string, max: number) => String(form.get(k) ?? "").trim().slice(0, max);
-  const affiliateId = text("rakutenAffiliateId", 100).replace(/\s+/g, "");
-  const amazonTag = text("amazonTrackingId", 80).replace(/\s+/g, "");
-  // 保存済みのまま変えていないIDは確かめ直さない（もう片方だけ直したいときに止めない）
+  // 行ごとに保存する（Amazon・楽天は別々のフォーム）。送られてこなかった方は今のまま
   const current = await ownAffiliateIds(c, s.influencerId);
+  const affiliateId = form.has("rakutenAffiliateId") ? text("rakutenAffiliateId", 100).replace(/\s+/g, "") : current.rakuten;
+  const amazonTag = form.has("amazonTrackingId") ? text("amazonTrackingId", 80).replace(/\s+/g, "") : current.amazon;
+  // 保存済みのまま変えていないIDは確かめ直さない（もう片方だけ直したいときに止めない）
   const errors = {
     amazon: amazonTag && amazonTag !== current.amazon && !isValidAmazonTag(amazonTag) ? "This doesn't look like a tracking ID. It ends with -22, like yourname-22." : undefined,
     rakuten:
@@ -493,14 +511,15 @@ app.post("/admin/affiliate", async (c) => {
         : undefined,
   };
   if (errors.amazon || errors.rakuten) {
-    // 何も保存せず、入力した内容をそのまま残して画面を出し直す
+    // 何も保存せず、入力した内容をそのまま残して、その行の入力欄を開いたまま出し直す
     const me = await loadMe(c);
     if (!me) return toConnect(c);
     return c.html(
       <ConnectionsPage
         me={me}
         igUsername={(await igAccount(c, me.id))?.username ?? null}
-        affiliate={{ amazon: amazonTag, rakuten: affiliateId }}
+        affiliate={current}
+        draft={{ amazon: amazonTag, rakuten: affiliateId }}
         errors={errors}
       />,
       400,
@@ -521,9 +540,13 @@ app.post("/admin/affiliate", async (c) => {
         ]
       : []),
   ];
-  await db.batch([...setOwnId("rakuten", affiliateId ? { affiliateId } : null), ...setOwnId("amazon", amazonTag ? { trackingId: amazonTag } : null)]);
+  const writes = [
+    ...(form.has("rakutenAffiliateId") ? setOwnId("rakuten", affiliateId ? { affiliateId } : null) : []),
+    ...(form.has("amazonTrackingId") ? setOwnId("amazon", amazonTag ? { trackingId: amazonTag } : null) : []),
+  ];
+  if (writes.length) await db.batch(writes);
   // AmazonのIDが変わったら、取り込み済みの投稿のAmazonリンクも合わせる
-  if (before || amazonTag) await refreshAmazonLinks(c.env, s.influencerId);
+  if (form.has("amazonTrackingId") && (before || amazonTag)) await refreshAmazonLinks(c.env, s.influencerId);
   return c.redirect("/admin/connections?saved=1", 303);
 });
 
