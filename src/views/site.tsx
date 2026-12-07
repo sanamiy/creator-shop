@@ -213,7 +213,8 @@ function SocialLinks({ links }: { links: SocialLink[] }) {
   );
 }
 
-/** Instagramの投稿へのリンクカード。サムネイルはInstagramのURLをそのまま参照する（保存しない） */
+/** Instagramの投稿へのリンクカード。サムネイルはInstagramのURLをそのまま参照する（保存しない）。
+ * 写真は切り抜かず元の縦横比で出す（読み込むまでは正方形の場所を取っておく） */
 function PostCard({ permalink, thumbnail }: { permalink: string; thumbnail: string | null }) {
   return (
     <a
@@ -230,7 +231,7 @@ function PostCard({ permalink, thumbnail }: { permalink: string; thumbnail: stri
           loading="lazy"
           referrerpolicy="no-referrer"
           onerror="this.remove()"
-          style="display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--ph)"
+          style="display:block;width:100%;height:auto;aspect-ratio:auto 1/1;background:var(--ph)"
         />
       )}
       <div class="stack" style="gap:2px;padding:12px 14px">
