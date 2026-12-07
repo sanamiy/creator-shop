@@ -220,19 +220,18 @@ describe("投稿を上に固定", () => {
   });
 });
 
-describe("Content の Picks と確認待ち", () => {
-  it("Picks を消すと公開ページの商品グリッドが出なくなる", async () => {
+describe("Content の確認待ち", () => {
+  it("商品は投稿の下にだけ出し、別の商品グリッド（Picks）は出さない", async () => {
     seedPost(t.raw, "p", "inf1", "published");
     t.raw
       .prepare("INSERT INTO post_products (id, post_id, provider, title, product_url, affiliate_url, selected, rank) VALUES ('r1','p','rakuten','ケトル','https://r.example.com','https://r.example.com/a',1,1)")
       .run();
-    expect(await (await t.req("/inf1_handle")).text()).toContain('id="picks"');
-    expect((await t.post("/admin/picks", { show: "0" })).headers.get("location")).toBe("/admin?picks=1#picks");
-    expect(await (await t.req("/inf1_handle")).text()).not.toContain('id="picks"');
-    expect(await (await t.req("/admin", { as: "inf1" })).text()).toContain('aria-checked="false"');
-    await t.post("/admin/picks", { show: "1" });
-    expect(await (await t.req("/inf1_handle")).text()).toContain('id="picks"');
+    const html = await (await t.req("/inf1_handle")).text();
+    expect(html.match(/href="https:\/\/r\.example\.com\/a"/g)).toHaveLength(1);
+    expect(html).not.toContain('id="picks"');
+    expect(await (await t.req("/admin", { as: "inf1" })).text()).not.toContain("Picks");
   });
+
 
   it("確認して公開すると、まだ確認待ちがあれば一覧に戻る", async () => {
     seedPost(t.raw, "a", "inf1", "needs_review");

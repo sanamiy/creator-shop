@@ -211,7 +211,7 @@ app.get("/admin", async (c) => {
   if (!me) return toConnect(c);
   // 開かれたときに新着を確認（5分に1回まで。裏で動かし、見つかれば通知が届く）
   c.executionCtx.waitUntil(checkForNewPosts(c.env, me.id));
-  const [ig, reviewCount, posts, opts] = await Promise.all([
+  const [ig, reviewCount, posts] = await Promise.all([
     igAccount(c, me.id),
     c.env.DB.prepare("SELECT COUNT(*) AS n FROM posts WHERE influencer_id = ?1 AND status = 'needs_review'")
       .bind(me.id)
@@ -225,7 +225,6 @@ app.get("/admin", async (c) => {
     )
       .bind(me.id)
       .all<ContentPost>(),
-    c.env.DB.prepare("SELECT show_picks FROM influencers WHERE id = ?1").bind(me.id).first<{ show_picks: number }>(),
   ]);
   const n = reviewCount?.n ?? 0;
   return c.html(
@@ -234,11 +233,10 @@ app.get("/admin", async (c) => {
       reviewCount={n}
       lastSyncedAt={ig?.last_synced_at ?? null}
       syncError={ig?.last_sync_error ?? null}
-      flash={c.req.query("synced") ? "Import finished." : c.req.query("picks") ? "Saved" : undefined}
+      flash={c.req.query("synced") ? "Import finished." : undefined}
       askPush={!!c.req.query("synced") || n > 0}
       posts={posts.results.filter((p) => p.status === "published")}
       offPage={posts.results.filter((p) => p.status !== "published")}
-      showPicks={opts?.show_picks !== 0}
     />,
   );
 });
@@ -258,17 +256,6 @@ app.get("/admin/review", async (c) => {
       .all<ReviewItem>(),
   ]);
   return c.html(<ReviewListPage review={review.results} lastSyncedAt={ig?.last_synced_at ?? null} />);
-});
-
-// 公開ページの Picks（下の商品グリッド）を出す・出さない
-app.post("/admin/picks", async (c) => {
-  const s = await getSession(c);
-  if (!s) return toConnect(c);
-  const form = await c.req.formData();
-  await c.env.DB.prepare("UPDATE influencers SET show_picks = ?1 WHERE id = ?2")
-    .bind(form.get("show") === "1" ? 1 : 0, s.influencerId)
-    .run();
-  return c.redirect("/admin?picks=1#picks", 303);
 });
 
 app.post("/admin/sync", async (c) => {
@@ -671,11 +658,11 @@ app.get("/:handle", async (c) => {
   const db = c.env.DB;
   const influencer = await db
     .prepare(
-      `SELECT i.id, i.handle, i.display_name, i.bio, i.avatar_url, i.theme, i.show_picks, a.username AS ig_username
+      `SELECT i.id, i.handle, i.display_name, i.bio, i.avatar_url, i.theme, a.username AS ig_username
        FROM influencers i LEFT JOIN instagram_accounts a ON a.influencer_id = i.id WHERE i.handle = ?1`,
     )
     .bind(handle)
-    .first<ProfileInfluencer & { id: string; show_picks: number }>();
+    .first<ProfileInfluencer & { id: string }>();
   if (!influencer) return c.notFound();
   // 公開ページが開かれたときも新着を確認（5分に1回まで）
   c.executionCtx.waitUntil(checkForNewPosts(c.env, influencer.id));
@@ -709,7 +696,6 @@ app.get("/:handle", async (c) => {
       links={links}
       posts={posts.map((p) => ({ ...p, products: byPost.get(p.id) ?? [] }))}
       amazonAssociate={products.some((p) => p.provider === "amazon")}
-      showPicks={influencer.show_picks !== 0}
     />,
   );
 });

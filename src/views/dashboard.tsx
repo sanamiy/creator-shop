@@ -8,7 +8,7 @@ import { LegalLinks } from "./legal";
 import { IconPin, LinksSection, MoveButtons } from "./links";
 import type { ProfileLink } from "../lib/links";
 
-/** タブは「Content（公開ページに載る投稿とPicks）」「Insights（数字）」「Connections（Instagram・Amazon・楽天）」の3つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
+/** タブは「Content（公開ページに載る投稿）」「Insights（数字）」「Connections（Instagram・Amazon・楽天）」の3つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
 export type Tab = "content" | "earnings" | "connections" | "website" | "profile";
 const TABS: { id: Tab; label: string; href: string }[] = [
   { id: "content", label: "Content", href: "/admin" },
@@ -223,7 +223,6 @@ export function ContentPage(props: {
   posts: ContentPost[];
   /** ページに出ていない投稿（隠した・エラー・処理中） */
   offPage: ContentPost[];
-  showPicks: boolean;
 }) {
   const pinned = props.posts.filter((p) => p.pin_order != null);
   const row = (p: ContentPost) => {
@@ -284,19 +283,6 @@ export function ContentPage(props: {
             </span>
             <button class="btn sm" style="flex-shrink:0">Check now</button>
           </form>
-        </div>
-
-        <div class="stack" id="picks" style="gap:6px">
-          <div class="between" style="align-items:center">
-            <h2 class="h2">Picks</h2>
-            <form action="/admin/picks" method="post" style="margin:0">
-              <input type="hidden" name="show" value={props.showPicks ? "0" : "1"} />
-              <button type="submit" role="switch" aria-checked={props.showPicks ? "true" : "false"} aria-label="Show Picks on my page" class="switch" />
-            </form>
-          </div>
-          <p class="t13 sub" style="line-height:1.5">
-            {props.showPicks ? "Products from your posts, in a grid at the bottom of your page." : "Off. Your page doesn't show the Picks grid."}
-          </p>
         </div>
       </div>
       {props.askPush && <PushPrompt />}
@@ -491,7 +477,7 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
         </div>
         <div>
           <div class="v">{props.counts.picks.toLocaleString()}</div>
-          <div class="l">Picks</div>
+          <div class="l">Products</div>
         </div>
       </div>
       <div class="chips" role="tablist" aria-label="Period">
