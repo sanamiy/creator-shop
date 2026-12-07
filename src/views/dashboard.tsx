@@ -1,6 +1,6 @@
 import type { Child } from "hono/jsx";
 import { guideUrl } from "./guide";
-import { IconChevronLeft, IconChevronRight, IconGear, IconPencil, IconPlay, IconTag } from "./icons";
+import { IconChevronLeft, IconChevronRight, IconExternal, IconGear, IconPencil, IconPlay, IconTag } from "./icons";
 import { Layout } from "./layout";
 import { RANGES, type ClickInsights, type Range } from "../lib/clicks";
 import { SOURCE_LABEL } from "../lib/sources";
@@ -20,8 +20,8 @@ export type Me = { handle: string; display_name: string | null; avatar_url: stri
 
 /**
  * 管理画面共通のヘッダー。上は公開ページと同じつくり（中央にアイコンと名前）にして「自分のサイト」を編集している感覚にする。
- * 左上は公開ページの「PR」の位置に「Admin」、右上に歯車（Settings: 通知・言語・データ削除・ログアウト）と鉛筆（プロフィール編集）。
- * アイコンと名前は表示だけ。名前の下に「View my page」と「Copy link」（貼る場所を選んでコピー）。その下にタブ。
+ * 左上は公開ページの「PR」の位置に「Admin」、右上に「View my page」（公開ページを新しいタブで開く）、歯車（Settings: 通知・言語・データ削除・ログアウト）、鉛筆（プロフィール編集）。
+ * アイコンと名前は表示だけ。その下にタブ。貼る場所ごとのリンクのコピーは訪問元と並べて Insights に置く。
  */
 export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; children: Child; pad?: string }) {
   const name = props.me.display_name || props.me.handle;
@@ -32,6 +32,11 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
           <div class="row" style="height:52px;justify-content:space-between;margin:0 -8px">
             <span class="admin-tag" title="管理画面 / Admin">Admin</span>
             <div class="row" style="gap:0">
+              {/* 見に来る人が開く公開ページ。矢印で「別のタブで開く」と分かるようにする */}
+              <a class="chip view-page" href={`/${props.me.handle}`} target="_blank" rel="noopener">
+                View my page
+                <IconExternal />
+              </a>
               <a class="icon-btn" href={`/admin/website?from=${props.tab}`} aria-label="Settings" title="Settings">
                 <IconGear />
               </a>
@@ -47,26 +52,6 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
               <span style="width:64px;height:64px;border-radius:50%;background:var(--ph);display:block" />
             )}
             <div style="font-size:20px;font-weight:700;line-height:1.15;letter-spacing:-0.02em">{name}</div>
-            <div class="row" style="gap:8px;justify-content:center;width:100%;position:relative">
-              {/* 見に来る人が開く公開ページ */}
-              <a class="chip" href={`/${props.me.handle}`} target="_blank" rel="noopener" style="min-height:32px;font-size:13px">
-                View my page
-              </a>
-              {/* 貼る場所ごとに目印（?from=）付きのリンクをコピーする。Insights の訪問元がその場所として数えられる */}
-              <details class="copy-link" id="copy-page-link">
-                <summary class="chip" style="min-height:32px;font-size:13px">Copy link</summary>
-                <div class="copy-menu" role="group" aria-label="Copy link for">
-                  <div class="t12 sub">Copy link for</div>
-                  <div class="chips">
-                    {COPY_PLACES.map((p) => (
-                      <button type="button" class="chip" data-path={`/${props.me.handle}${p.q}`}>
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </details>
-            </div>
           </div>
           <nav aria-label="Main" class="row" style="gap:18px;overflow-x:auto">
             {TABS.map((t) => (
@@ -89,7 +74,6 @@ export function Shell(props: { tab: Tab; me: Me; title: string; flash?: string; 
           </div>
         )}
       </div>
-      <script dangerouslySetInnerHTML={{ __html: COPY_LINK_JS }} />
     </Layout>
   );
 }
@@ -131,10 +115,30 @@ const COPY_PLACES = [
   { label: "Other", q: "" },
 ];
 
-/** ヘッダーの「Copy link」: 貼る場所を選ぶと、その場所用の自分のページのURLをコピーし、選択肢を閉じてトーストを出す */
+/** Insights の「Copy link for」: 貼る場所を押すと、その場所用の自分のページのURLをコピーしてトーストを出す */
 const COPY_LINK_JS = `document.getElementById('copy-page-link')?.addEventListener('click',function(e){var b=e.target.closest('button[data-path]');if(!b)return;var url=new URL(b.dataset.path,location.origin).href;
 function toast(m){var o=document.querySelector('.toast');if(o)o.remove();var t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=m;(document.querySelector('.frame')||document.body).appendChild(t)}
-navigator.clipboard.writeText(url).then(function(){b.closest('details').open=false;toast('Link copied')},function(){toast("Couldn't copy the link")})});`;
+navigator.clipboard.writeText(url).then(function(){toast(b.dataset.done)},function(){toast("Couldn't copy the link")})});`;
+
+/** 訪問元の下に置くリンクのコピー。場所ごとの目印付きリンクを貼ってもらうと、訪問元がその場所として数えられる */
+function CopyLinks(props: { handle: string }) {
+  return (
+    <div class="stack" id="copy-page-link" style="gap:10px;padding-top:14px">
+      <div class="stack" style="gap:2px">
+        <div class="t14" style="font-weight:600">Copy link for</div>
+        <p class="t13 sub">Paste the matching link in each bio, so visits show up here by place.</p>
+      </div>
+      <div class="copy-grid">
+        {COPY_PLACES.map((p) => (
+          <button type="button" class="chip copy-chip" data-path={`/${props.handle}${p.q}`} data-done={p.q ? `${p.label} link copied` : "Link copied"}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <script dangerouslySetInnerHTML={{ __html: COPY_LINK_JS }} />
+    </div>
+  );
+}
 
 const yen = (n: number | null) => (n == null ? "" : `¥${n.toLocaleString("ja-JP")}`);
 
@@ -492,22 +496,22 @@ export function EarningsPage(props: { me: Me; counts: { posts: number; live: num
         {!k.everSeen && <p class="t14 sub">When people visit your page or tap a product, the numbers show up here.</p>}
         {k.everSeen && k.total === 0 && k.views === 0 && <p class="t14 sub">No visits in this period.</p>}
       </section>
-      {k.sources.length > 0 && (
-        <section class="stack" id="sources">
-          <InsightsHead title="Where visitors came from" note="Views" />
-          {k.sources.map((r) => (
-            <InsightsRow
-              title={SOURCE_LABEL[r.source] ?? r.source}
-              sub={
-                <div class="ins-meter">
-                  <span style={`width:${Math.max(2, Math.round((r.views / k.views) * 100))}%`} />
-                </div>
-              }
-              n={r.views}
-            />
-          ))}
-        </section>
-      )}
+      {/* 訪問元はまだなくても見出しとコピーは出す。ここでコピーしたリンクから来た人が、この一覧に場所ごとに並ぶ */}
+      <section class="stack" id="sources">
+        <InsightsHead title="Where visitors came from" note="Views" />
+        {k.sources.map((r) => (
+          <InsightsRow
+            title={SOURCE_LABEL[r.source] ?? r.source}
+            sub={
+              <div class="ins-meter">
+                <span style={`width:${Math.max(2, Math.round((r.views / k.views) * 100))}%`} />
+              </div>
+            }
+            n={r.views}
+          />
+        ))}
+        <CopyLinks handle={props.me.handle} />
+      </section>
       {k.topPosts.length > 0 && (
         <section class="stack" id="top-posts">
           <InsightsHead title="Top posts" note="Clicks" />
