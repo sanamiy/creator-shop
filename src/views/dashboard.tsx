@@ -5,7 +5,7 @@ import { Layout } from "./layout";
 import { RANGES, type ClickInsights, type Range } from "../lib/clicks";
 import { SOURCE_LABEL } from "../lib/sources";
 import { LegalLinks } from "./legal";
-import { IconPin, LinksSection, MoveButtons } from "./links";
+import { IconPin, LinksSection, MoveButtons, type LinkEditing } from "./links";
 import type { ProfileLink } from "../lib/links";
 
 /** タブは「Content（公開ページに載る投稿）」「Insights（数字）」「Connections（Instagram・Amazon・楽天）」の3つ。設定（website）はタブにせず、鉛筆とメニューの Settings から開く */
@@ -787,6 +787,8 @@ export function ProfileEditPage(props: {
   me: Me & { bio: string | null; theme: string };
   /** 公開ページの上に出す自由なリンク（非表示のものも含む）。追加・編集・並べ替えはそれぞれその場で保存される */
   links: ProfileLink[];
+  /** 最初から開いておくリンクの入力欄（"new" は追加）と、入力エラーのときの打った内容 */
+  linkEditing?: LinkEditing;
   from?: string;
   flash?: string;
 }) {
@@ -832,7 +834,7 @@ export function ProfileEditPage(props: {
       </form>
       {/* リンクは1件ずつその場で保存されるので、上の Save の外に置く */}
       <div style="border-top:1px solid var(--line);padding-top:24px">
-        <LinksSection links={props.links} from={props.from} />
+        <LinksSection links={props.links} from={props.from} editing={props.linkEditing} />
       </div>
       <script
         dangerouslySetInnerHTML={{

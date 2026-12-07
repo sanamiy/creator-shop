@@ -27,7 +27,7 @@ import { ConnectPage } from "./views/onboarding";
 import { DataDeletionPage, PrivacyPage, TermsPage, type Lang } from "./views/legal";
 import { DeleteAccountPage } from "./views/account";
 import { addLink, getLink, LINK_TITLE_MAX, listLinks, MAX_LINKS, moveLink, movePinnedPost, normalizeUrl, pinPost, unpinPost } from "./lib/links";
-import { LinkEditPage } from "./views/links";
+import type { LinkEditing } from "./views/links";
 import { LandingPage, ProfilePage, type ProfileInfluencer, type ProfileProduct } from "./views/site";
 import type { Context } from "hono";
 
@@ -371,7 +371,7 @@ function readLinkForm(form: FormData) {
   return { url, title, values: { title: rawTitle, url: rawUrl } };
 }
 
-/** リンクの画面はプロフィール編集から開く。開いたタブ（?from=）は知っているものだけ引き継ぐ */
+/** リンクはプロフィール編集の Links でその場で編集する。開いたタブ（?from=）は知っているものだけ引き継ぐ */
 const linkFrom = (c: Context) => {
   const from = c.req.query("from") ?? "";
   return Object.hasOwn(BACK, from) ? from : undefined;
@@ -386,37 +386,36 @@ const toProfileLinks = (from: string | undefined, done?: keyof typeof LINK_FLASH
   return `/admin/profile${qs ? `?${qs}` : ""}#links`;
 };
 
-app.get("/admin/links/new", async (c) => {
-  const me = await loadMe(c);
-  if (!me) return toConnect(c);
-  return c.html(<LinkEditPage from={linkFrom(c)} />);
+/** プロフィール編集を出す。入力エラーのときはそのリンクの入力欄を開いたまま、打った内容とエラーを出す */
+async function profilePage(c: C, me: NonNullable<Awaited<ReturnType<typeof loadMe>>>, opts: { linkEditing?: LinkEditing; flash?: string; from?: string } = {}) {
+  const links = await listLinks(c.env, me.id);
+  return <ProfileEditPage me={me} links={links} linkEditing={opts.linkEditing} from={opts.from} flash={opts.flash} />;
+}
+
+// 以前の別ページのURL。プロフィール編集の入力欄を開いた状態に送る
+app.get("/admin/links/:id", (c) => {
+  const from = linkFrom(c);
+  return c.redirect(`/admin/profile?edit=${encodeURIComponent(c.req.param("id"))}${from ? `&from=${from}` : ""}#links`, 303);
 });
 
 app.post("/admin/links", async (c) => {
-  const s = await getSession(c);
-  if (!s) return toConnect(c);
+  const me = await loadMe(c);
+  if (!me) return toConnect(c);
   const from = linkFrom(c);
   const f = readLinkForm(await c.req.formData());
-  if (!f.url) return c.html(<LinkEditPage values={f.values} error={URL_ERROR} from={from} />, 400);
-  const count = (await listLinks(c.env, s.influencerId)).length;
-  if (count >= MAX_LINKS) return c.html(<LinkEditPage values={f.values} error={`You can add up to ${MAX_LINKS} links.`} from={from} />, 400);
-  await addLink(c.env, s.influencerId, f.title, f.url);
+  const reopen = (error: string) => profilePage(c, me, { from, linkEditing: { id: "new", values: f.values, error } });
+  if (!f.url) return c.html(await reopen(URL_ERROR), 400);
+  const count = (await listLinks(c.env, me.id)).length;
+  if (count >= MAX_LINKS) return c.html(await reopen(`You can add up to ${MAX_LINKS} links.`), 400);
+  await addLink(c.env, me.id, f.title, f.url);
   return c.redirect(toProfileLinks(from, "added"), 303);
 });
 
-app.get("/admin/links/:id", async (c) => {
+/** リンクの保存・隠す・表示・削除（押したボタンの action で切り替え） */
+app.post("/admin/links/:id", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
   const link = await getLink(c.env, me.id, c.req.param("id"));
-  if (!link) return c.notFound();
-  return c.html(<LinkEditPage link={link} from={linkFrom(c)} />);
-});
-
-/** リンクの保存・隠す・表示・削除（action で切り替え） */
-app.post("/admin/links/:id", async (c) => {
-  const s = await getSession(c);
-  if (!s) return toConnect(c);
-  const link = await getLink(c.env, s.influencerId, c.req.param("id"));
   if (!link) return c.notFound();
   const from = linkFrom(c);
   const form = await c.req.formData();
@@ -424,16 +423,16 @@ app.post("/admin/links/:id", async (c) => {
   const db = c.env.DB;
   const where = "WHERE id = ?2 AND influencer_id = ?3";
   if (action === "delete") {
-    await db.prepare(`DELETE FROM profile_links WHERE id = ?1 AND influencer_id = ?2`).bind(link.id, s.influencerId).run();
+    await db.prepare(`DELETE FROM profile_links WHERE id = ?1 AND influencer_id = ?2`).bind(link.id, me.id).run();
     return c.redirect(toProfileLinks(from, "deleted"), 303);
   }
   if (action === "hide" || action === "show") {
-    await db.prepare(`UPDATE profile_links SET hidden = ?1 ${where}`).bind(action === "hide" ? 1 : 0, link.id, s.influencerId).run();
+    await db.prepare(`UPDATE profile_links SET hidden = ?1 ${where}`).bind(action === "hide" ? 1 : 0, link.id, me.id).run();
     return c.redirect(toProfileLinks(from), 303);
   }
   const f = readLinkForm(form);
-  if (!f.url) return c.html(<LinkEditPage link={link} values={f.values} error={URL_ERROR} from={from} />, 400);
-  await db.prepare(`UPDATE profile_links SET title = ?1, url = ?4 ${where}`).bind(f.title, link.id, s.influencerId, f.url).run();
+  if (!f.url) return c.html(await profilePage(c, me, { from, linkEditing: { id: link.id, values: f.values, error: URL_ERROR } }), 400);
+  await db.prepare(`UPDATE profile_links SET title = ?1, url = ?4 ${where}`).bind(f.title, link.id, me.id, f.url).run();
   return c.redirect(toProfileLinks(from, "saved"), 303);
 });
 
@@ -480,9 +479,9 @@ app.get("/admin/connections", async (c) => {
 app.get("/admin/profile", async (c) => {
   const me = await loadMe(c);
   if (!me) return toConnect(c);
-  const links = await listLinks(c.env, me.id);
   const flash = c.req.query("saved") ? "Saved" : LINK_FLASH[c.req.query("link") ?? ""];
-  return c.html(<ProfileEditPage me={me} links={links} from={c.req.query("from")} flash={flash} />);
+  const edit = c.req.query("edit");
+  return c.html(await profilePage(c, me, { from: c.req.query("from"), flash, linkEditing: edit ? { id: edit } : undefined }));
 });
 
 app.post("/admin/profile", async (c) => {
