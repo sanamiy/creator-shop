@@ -1,6 +1,7 @@
 /**
  * 楽天市場 商品検索API（2026年の新API: openapi.rakuten.co.jp）
  * - applicationId（UUID形式）はクエリ、accessKey（pk_〜）はHTTPヘッダで送る
+ * - アプリ設定の「許可されたWebサイト」に APP_URL のドメインを登録しておく（Referer/Originで照合）
  * - affiliateId を付けると各商品の affiliateUrl が返る
  * - 版番号は RAKUTEN_ITEM_SEARCH_VERSION で切り替え可能
  */
@@ -61,7 +62,10 @@ export const rakutenProvider: AffiliateProvider = {
     u.searchParams.set("availability", "1");
     u.searchParams.set("format", "json");
     u.searchParams.set("formatVersion", "2");
-    const res = await fetch(u, { headers: { accessKey: env.RAKUTEN_ACCESS_KEY! } });
+    // 新APIはアプリに登録した「許可されたWebサイト」とRefererを照合する（無いと403 HTTP_REFERRER_MISSING）。
+    // Workersは送信元IPが固定されないので、IPではなくサイト（APP_URL）で照合させる
+    const origin = new URL(env.APP_URL).origin;
+    const res = await fetch(u, { headers: { accessKey: env.RAKUTEN_ACCESS_KEY!, Referer: `${origin}/`, Origin: origin } });
     if (res.status === 404) return [];
     if (!res.ok) throw new Error(`楽天APIエラー ${res.status}: ${await res.text()}`);
     const body = (await res.json()) as { Items?: (RakutenItem | { Item: RakutenItem })[] };
